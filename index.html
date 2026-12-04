@@ -47,7 +47,7 @@
         <label class="range-label" for="contrast">Contrast <output id="contrast-value">1.05</output></label>
         <input id="contrast" type="range" min="0.6" max="1.6" step="0.05" value="1.05">
         <label class="range-label" for="ramp">Alphabet</label>
-        <select id="ramp"><option value="classic">Classic · . : + # @</option><option value="soft">Soft · · : o O</option><option value="binary">Binary · 0 1</option><option value="type">Editorial · a e s m</option><option value="words">Your words · from the field below</option></select>
+        <select id="ramp"><option value="classic">Classic · . : + # @</option><option value="soft">Soft · · : o O</option><option value="binary">Binary · 0 1</option><option value="type">Editorial · a e s m</option><option value="words">Your words · ink-ordered</option><option value="spell">Spell · your words in order</option></select>
         <span class="range-label">Palette</span>
         <div class="swatches" role="group" aria-label="Color palette">
           <button class="swatch selected" data-theme="silver" style="--swatch:#dce7e3" aria-label="Silver" aria-pressed="true"></button>
@@ -62,7 +62,7 @@
         <div class="section-heading"><h2>03 <span>Words</span></h2><span class="word-count" id="word-count" title="Distinct characters used / maximum">0 / 28</span></div>
         <label class="visually-hidden" for="words">Words that become the portrait</label>
         <textarea id="words" class="words-field" rows="3" maxlength="120" placeholder="A name, a line, a promise…"></textarea>
-        <p class="hint">Your words become the alphabet, ordered from sparse to dense. Lower Detail to see the letters. Single-width characters work best.</p>
+        <p class="hint">Your words can become an ink-ordered alphabet or a readable phrase. Spell mode tiles them in reading order. Single-width characters work best.</p>
       </section>
       <section class="control-section motion-section">
         <div class="section-heading"><h2>04 <span>Presence</span></h2></div>

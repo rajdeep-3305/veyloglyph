@@ -1,4 +1,4 @@
-import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT } from './core.js';
+import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT, SPELL_LIMIT } from './core.js';
 import { createRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -33,6 +33,13 @@ function persist() {
   try { localStorage.setItem('veyloglyph.settings', JSON.stringify(settings)); } catch { /* Private browsing may block storage. */ }
 }
 
+function updateWordCount() {
+  const spell = settings.ramp === 'spell';
+  const count = spell ? Array.from(settings.words).length : collectGlyphs(settings.words).length;
+  $('word-count').textContent = `${count} / ${spell ? SPELL_LIMIT : GLYPH_LIMIT}`;
+  $('word-count').title = spell ? 'Characters in the phrase / maximum' : 'Distinct characters used / maximum';
+}
+
 function syncControls() {
   for (const name of ['density', 'exposure', 'contrast']) {
     $(name).value = settings[name];
@@ -40,7 +47,7 @@ function syncControls() {
   }
   $('ramp').value = settings.ramp;
   $('words').value = settings.words;
-  $('word-count').textContent = `${collectGlyphs(settings.words).length} / ${GLYPH_LIMIT}`;
+  updateWordCount();
   for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).checked = settings[name];
   document.querySelectorAll('[data-theme]').forEach(button => {
     const active = button.dataset.theme === settings.theme;
@@ -428,20 +435,30 @@ for (const name of ['density', 'exposure', 'contrast']) {
 }
 $('ramp').addEventListener('change', () => {
   const next = $('ramp').value;
-  if (next === 'words' && collectGlyphs(settings.words).length < 2) {
+  if ((next === 'words' || next === 'spell') && collectGlyphs(settings.words).length < 2) {
     $('ramp').value = settings.ramp;
     notify('Type at least two different characters in Words first.');
     return;
   }
   settings.ramp = next;
+  if (next === 'spell' && settings.density > 160) {
+    settings.density = 140;
+    $('density').value = settings.density;
+    $('density-value').textContent = settings.density;
+    clearTimeout(rebuildTimer);
+    rebuild();
+    notify('Detail lowered so the phrase stays legible.');
+  }
+  updateWordCount();
   persist();
   dirty = true;
 });
 $('words').addEventListener('input', () => {
+  const wasSpell = settings.ramp === 'spell';
   settings.words = sanitizeWords($('words').value);
-  settings.ramp = collectGlyphs(settings.words).length >= 2 ? 'words' : 'classic';
+  settings.ramp = collectGlyphs(settings.words).length >= 2 ? (wasSpell ? 'spell' : 'words') : 'classic';
   $('ramp').value = settings.ramp;
-  $('word-count').textContent = `${collectGlyphs(settings.words).length} / ${GLYPH_LIMIT}`;
+  updateWordCount();
   persist();
   dirty = true;
 });
