@@ -102,6 +102,7 @@ function resize() {
 
 function rebuild() {
   if (!source || !renderer) return;
+  if (source.width < 1 || source.height < 1) return;
   const ctx = source.getContext('2d', { willReadFrequently: true });
   scene = samplePixels(ctx.getImageData(0, 0, source.width, source.height).data, source.width, source.height, settings.density);
   renderer.setScene(scene);
