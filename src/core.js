@@ -15,9 +15,12 @@ export const THEMES = {
 
 export const DEFAULTS = {
   density: 260, exposure: 1.15, contrast: 1.05,
-  ramp: 'classic', theme: 'silver',
+  ramp: 'classic', theme: 'silver', words: '',
   zoom: true, motion: true, blink: true, interaction: true,
 };
+
+export const WORD_LIMIT = 120;
+export const GLYPH_LIMIT = 28;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const smooth = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
@@ -55,14 +58,45 @@ export function blinkAt(time) {
   return 1 - smooth((t - 0.13) / 0.27);
 }
 
+// Keep user-supplied text safe to store and render. Newlines stay for the
+// textarea; other control characters are dropped.
+export function sanitizeWords(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.normalize('NFC').replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/g, '');
+  return Array.from(clean).slice(0, WORD_LIMIT).join('');
+}
+
+export function collectGlyphs(text, limit = GLYPH_LIMIT) {
+  if (typeof text !== 'string') return '';
+  const seen = new Set();
+  const glyphs = [];
+  for (const glyph of text.normalize('NFC')) {
+    if (glyphs.length >= limit) break;
+    if (/\s/.test(glyph) || seen.has(glyph)) continue;
+    seen.add(glyph);
+    glyphs.push(glyph);
+  }
+  return glyphs.join('');
+}
+
+// Order glyphs from least to most ink so the existing luminance ramp maps
+// naturally onto the user's own alphabet.
+export function rankGlyphs(glyphs, measure) {
+  const items = [...glyphs].map((glyph, index) => ({ glyph, index, ink: measure(glyph) }));
+  items.sort((a, b) => a.ink - b.ink || a.index - b.index);
+  return items.map(item => item.glyph).join('');
+}
+
 export function validateSettings(values = {}) {
   if (!values || typeof values !== 'object') values = {};
   const out = { ...DEFAULTS };
-  for (const [key, min, max] of [['density', 120, 360], ['exposure', 0.6, 1.8], ['contrast', 0.6, 1.6]]) {
+  for (const [key, min, max] of [['density', 60, 360], ['exposure', 0.6, 1.8], ['contrast', 0.6, 1.6]]) {
     if (Number.isFinite(values[key])) out[key] = clamp(values[key], min, max);
   }
   out.density = Math.round(out.density / 20) * 20;
-  if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
+  out.words = sanitizeWords(values.words);
+  if (values.ramp === 'words' && collectGlyphs(out.words).length >= 2) out.ramp = 'words';
+  else if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
   if (Object.hasOwn(THEMES, values.theme)) out.theme = values.theme;
   for (const key of ['zoom', 'motion', 'blink', 'interaction']) {
     if (typeof values[key] === 'boolean') out[key] = values[key];

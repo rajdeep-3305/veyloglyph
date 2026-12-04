@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { framing, normalizeRect, validateSettings, samplePixels, blinkAt, RAMPS, DEFAULTS } from '../src/core.js';
+import { framing, normalizeRect, validateSettings, samplePixels, blinkAt, collectGlyphs, rankGlyphs, sanitizeWords, RAMPS, DEFAULTS } from '../src/core.js';
 
 test('framing keeps the full head inside every intermediate camera view', () => {
   const focus = [0.02, 0, 0.66, 0.66];
@@ -35,6 +35,7 @@ test('stored preferences cannot introduce invalid rendering values', () => {
   assert.deepEqual(validateSettings('invalid'), DEFAULTS);
   const result = validateSettings({ density: 999, exposure: NaN, contrast: -1, theme: '__proto__', ramp: 'missing', motion: 'yes' });
   assert.equal(result.density, 360);
+  assert.equal(validateSettings({ density: 1 }).density, 60);
   assert.equal(result.exposure, DEFAULTS.exposure);
   assert.equal(result.contrast, 0.6);
   assert.equal(result.theme, 'silver');
@@ -89,4 +90,23 @@ test('glyph ramps begin with transparent space and contain usable characters', (
     assert.equal(ramp[0], ' ');
     assert(ramp.length >= 3);
   }
+});
+
+test('word alphabets are unique, safe, bounded, and ordered by ink', () => {
+  assert.equal(sanitizeWords('  a\u0000b\nc  '), '  ab\nc  ');
+  assert.equal(sanitizeWords('x'.repeat(500)).length, 120);
+  assert.equal(collectGlyphs('a a b c b'), 'abc');
+  assert.equal(collectGlyphs('a b c d e', 3), 'abc');
+  assert.equal(collectGlyphs('   '), '');
+  assert.equal(rankGlyphs('abc', glyph => ({ a: 3, b: 1, c: 2 })[glyph]), 'bca');
+  assert.equal(rankGlyphs('abc', () => 1), 'abc');
+});
+
+test('word ramp settings require at least two distinct characters', () => {
+  const words = validateSettings({ ramp: 'words', words: 'Veylo' });
+  assert.equal(words.ramp, 'words');
+  assert.equal(words.words, 'Veylo');
+  assert.equal(validateSettings({ ramp: 'words', words: 'a a' }).ramp, 'classic');
+  assert.equal(validateSettings({ ramp: 'words' }).ramp, 'classic');
+  assert.equal(validateSettings({ ramp: 'words', words: 'ab' }).ramp, 'words');
 });
