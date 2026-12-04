@@ -1,4 +1,4 @@
-import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT, SPELL_LIMIT } from './core.js';
+import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, encodeLook, decodeLook, PROJECT_VERSION, GLYPH_LIMIT, SPELL_LIMIT } from './core.js';
 import { createRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -10,6 +10,11 @@ try {
   stored = JSON.parse(localStorage.getItem('veyloglyph.settings') ?? localStorage.getItem('afterimage.settings') ?? '{}');
 } catch { /* Storage is optional. */ }
 const settings = validateSettings(stored);
+let lookFromLink = false;
+try {
+  const look = decodeLook(new URLSearchParams(location.hash.slice(1)).get('look'));
+  if (look) { Object.assign(settings, look); lookFromLink = true; }
+} catch { /* A malformed look link falls back to stored preferences. */ }
 if (reducedMotion) Object.assign(settings, { motion: false, zoom: false, blink: false });
 
 let renderer;
@@ -243,6 +248,39 @@ function saveProject() {
   } catch { notify('This project could not be saved.'); }
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return; } catch { /* Try the legacy path. */ }
+  }
+  return new Promise((resolve, reject) => {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;top:-1000px;left:-1000px;opacity:0';
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    copied ? resolve() : reject(new Error('Copy failed.'));
+  });
+}
+
+async function copyLookLink() {
+  if (recording) return;
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = `look=${encodeLook(settings)}`;
+  let inAddressBar = false;
+  try { history.replaceState(null, '', url); inAddressBar = true; } catch { /* The link still works. */ }
+  try {
+    await copyText(url.href);
+    notify('Look link copied. It carries the style and words, never the photo.');
+  } catch {
+    notify(inAddressBar
+      ? 'The look link is in the address bar. Copy it from there.'
+      : 'Copy failed. Your browser blocked clipboard access.');
+  }
+}
+
 async function openProject(file) {
   if (!file) return;
   if (recording) { notify('Finish recording before opening a project.'); return; }
@@ -464,6 +502,7 @@ $('words').addEventListener('input', () => {
 });
 $('save-project').addEventListener('click', saveProject);
 $('open-project').addEventListener('click', () => { if (!recording) $('project-file').click(); });
+$('copy-look').addEventListener('click', copyLookLink);
 $('project-file').addEventListener('change', event => {
   openProject(event.target.files[0]);
   event.target.value = '';
@@ -530,6 +569,7 @@ try {
   new ResizeObserver(resize).observe(stage);
   resize();
   await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
+  if (lookFromLink) notify('Look applied from the link. Add your own photo to make it yours.');
   requestAnimationFrame(tick);
 } catch (error) {
   console.error(error);
