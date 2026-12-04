@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, collectGlyphs, rankGlyphs, sanitizeWords, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
+import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, loopBlink, collectGlyphs, rankGlyphs, sanitizeWords, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
 
 test('framing keeps the full head inside every intermediate camera view', () => {
   const focus = [0.02, 0, 0.66, 0.66];
@@ -109,6 +109,12 @@ test('word ramp settings require at least two distinct characters', () => {
   assert.equal(validateSettings({ ramp: 'words', words: 'a a' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words', words: 'ab' }).ramp, 'words');
+});
+
+test('loop blink rests at both endpoints and stays bounded', () => {
+  assert.equal(loopBlink(0), 0);
+  assert.equal(loopBlink(1), 0);
+  for (let p = 0; p <= 1; p += 0.01) assert(loopBlink(p) >= 0 && loopBlink(p) <= 1);
 });
 
 test('project files round-trip and reject malformed or oversized data', () => {

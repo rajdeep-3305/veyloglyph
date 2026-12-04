@@ -59,6 +59,11 @@ export function blinkAt(time) {
   return 1 - smooth((t - 0.13) / 0.27);
 }
 
+// One complete blink cycle across a loop, resting at both endpoints.
+export function loopBlink(progress) {
+  return blinkAt(clamp(progress) * 5.7);
+}
+
 // Keep user-supplied text safe to store and render. Newlines stay for the
 // textarea; other control characters are dropped.
 export function sanitizeWords(value) {
