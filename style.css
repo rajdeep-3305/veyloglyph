@@ -22,3 +22,9 @@
 .export-options label{font-size:10px;color:var(--muted)}
 .export-options select{padding:8px 9px}
 @media(max-width:640px){.export-options label{font-size:11px}}
+
+/* Source section webcam/reset header buttons */
+.source-actions-top{display:flex;gap:12px;align-items:center}
+
+/* Webcam button active state */
+#webcam.active{color:var(--accent)}

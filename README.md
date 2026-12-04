@@ -14,7 +14,7 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 
 ## What it does
 
-- Works with an uploaded photo (JPEG, PNG, WebP, AVIF, up to 20 MB)
+- Works with an uploaded photo (JPEG, PNG, WebP, AVIF, up to 20 MB) or a live webcam
 - Sliders for density, exposure and contrast, plus four alphabets and five palettes
 - Words mode: type some text and its characters become the alphabet, lightest to darkest by ink
 - Spell mode: the phrase gets tiled across the portrait in reading order, and brightness sets opacity
@@ -27,7 +27,7 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 
 ## Using your own photo
 
-1. Pick or drop an image.
+1. Hit **Use camera**, or pick or drop an image.
 2. Open **Adjust framing & eyes**, draw a box around the whole head, and mark the eyes if you want blinking.
 3. Save the framing.
 
