@@ -1,9 +1,9 @@
 {
   "name": "veyloglyph",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "A local-first, GPU-accelerated ASCII portrait studio.",
+  "description": "A local-first, GPU-accelerated typographic portrait studio.",
   "scripts": {
     "start": "python3 -m http.server 8080 --bind 127.0.0.1",
     "test": "node --test"

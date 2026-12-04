@@ -14,9 +14,11 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 
 - Works with an uploaded photo (JPEG, PNG, WebP, AVIF, up to 20 MB)
 - Sliders for density, exposure and contrast, plus four alphabets and five palettes
+- Words mode: type some text and its characters become the alphabet, lightest to darkest by ink
 - A framing editor to keep the head in view, with optional eye markers so it can blink
 - Drift, pointer interaction, click ripples, pause and replay
-- PNG export of the current canvas
+- PNG export and a 6 second looping video
+- Save and open projects as one JSON file
 
 ## Using your own photo
 
@@ -25,6 +27,8 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 3. Save the framing.
 
 There's no face detection, so a new photo shows the full image with no blinking until you mark the eyes.
+
+For a word portrait, type in the Words box and choose **Your words** as the alphabet. Turn Detail down so the letters are big enough to read. Latin letters, digits and punctuation work best. Words mode goes back to the classic alphabet if fewer than two usable characters are left.
 
 ## Controls
 
@@ -48,7 +52,7 @@ Needs Node 20 or newer. Nothing to install.
 
 ## Privacy
 
-The app makes no network requests. Photos only live in memory and are gone on reload. Settings are saved in local storage.
+The app makes no network requests. Photos only live in memory and are gone on reload. Settings and words are saved in local storage. Project files contain the photo, so treat them like the photo itself.
 
 ## Demo image
 
