@@ -38,8 +38,6 @@ function singleWidthPhrase(text, ctx) {
   }).join('');
 }
 
-// Resolve the active alphabet. Tonal word mode ranks unique glyphs by ink.
-// Spell mode keeps the phrase in reading order and selects glyphs by position.
 function resolveRamp(settings, maxGlyphs = SPELL_LIMIT) {
   if (settings.ramp !== 'words' && settings.ramp !== 'spell') {
     return { glyphs: RAMPS[settings.ramp] || RAMPS.classic, positional: false };

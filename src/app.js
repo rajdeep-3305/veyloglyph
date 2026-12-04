@@ -8,13 +8,13 @@ let stored = {};
 try {
   // Preserve preferences saved before the project was renamed.
   stored = JSON.parse(localStorage.getItem('veyloglyph.settings') ?? localStorage.getItem('afterimage.settings') ?? '{}');
-} catch { /* Storage is optional. */ }
+} catch {}
 const settings = validateSettings(stored);
 let lookFromLink = false;
 try {
   const look = decodeLook(new URLSearchParams(location.hash.slice(1)).get('look'));
   if (look) { Object.assign(settings, look); lookFromLink = true; }
-} catch { /* A malformed look link falls back to stored preferences. */ }
+} catch {}
 if (reducedMotion) Object.assign(settings, { motion: false, zoom: false, blink: false });
 
 const FRAME_SIZES = {
@@ -29,7 +29,7 @@ try {
   if (saved.frame === 'stage' || Object.hasOwn(FRAME_SIZES, saved.frame)) exportPrefs.frame = saved.frame;
   if ([3, 6, 10].includes(saved.loop)) exportPrefs.loop = saved.loop;
   if (typeof saved.transparent === 'boolean') exportPrefs.transparent = saved.transparent;
-} catch { /* Export preferences are optional. */ }
+} catch {}
 
 let renderer;
 let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait';
@@ -49,11 +49,11 @@ function notify(message) {
 }
 
 function persist() {
-  try { localStorage.setItem('veyloglyph.settings', JSON.stringify(settings)); } catch { /* Private browsing may block storage. */ }
+  try { localStorage.setItem('veyloglyph.settings', JSON.stringify(settings)); } catch {}
 }
 
 function persistExport() {
-  try { localStorage.setItem('veyloglyph.export', JSON.stringify(exportPrefs)); } catch { /* Export preferences are optional. */ }
+  try { localStorage.setItem('veyloglyph.export', JSON.stringify(exportPrefs)); } catch {}
 }
 
 function updateWordCount() {
@@ -319,7 +319,7 @@ function saveProject() {
 
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
-    try { await navigator.clipboard.writeText(text); return; } catch { /* Try the legacy path. */ }
+    try { await navigator.clipboard.writeText(text); return; } catch {}
   }
   return new Promise((resolve, reject) => {
     const area = document.createElement('textarea');
@@ -339,7 +339,7 @@ async function copyLookLink() {
   url.search = '';
   url.hash = `look=${encodeLook(settings)}`;
   let inAddressBar = false;
-  try { history.replaceState(null, '', url); inAddressBar = true; } catch { /* The link still works. */ }
+  try { history.replaceState(null, '', url); inAddressBar = true; } catch {}
   try {
     await copyText(url.href);
     notify('Look link copied. It carries the style and words, never the photo.');
