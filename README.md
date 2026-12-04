@@ -2,6 +2,8 @@
 
 Turn a photo into an animated portrait made of text. It all runs in your browser, so there's no backend, no uploads, no build step and no dependencies.
 
+Live demo: https://rajdeep-3305.github.io/veyloglyph/
+
 ## Running it
 
 ```sh
@@ -21,6 +23,7 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 - PNG export (stage, 1:1, 4:5, 9:16 or 16:9, optionally transparent) and 3, 6 or 10 second looping video
 - Save and open projects as one JSON file
 - Look links: a URL with your style and words in it, but not the photo
+- Installable, and works offline
 
 ## Using your own photo
 
@@ -51,6 +54,10 @@ npm test
 ```
 
 Needs Node 20 or newer. Nothing to install.
+
+## Deploying
+
+It's a static site, so pushing to `main` publishes it through GitHub Pages. Bump `CACHE` in `sw.js` whenever the shipped files change, otherwise returning visitors keep the old version.
 
 ## Privacy
 
