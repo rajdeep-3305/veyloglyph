@@ -15,10 +15,12 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 - Works with an uploaded photo (JPEG, PNG, WebP, AVIF, up to 20 MB)
 - Sliders for density, exposure and contrast, plus four alphabets and five palettes
 - Words mode: type some text and its characters become the alphabet, lightest to darkest by ink
+- Spell mode: the phrase gets tiled across the portrait in reading order, and brightness sets opacity
 - A framing editor to keep the head in view, with optional eye markers so it can blink
 - Drift, pointer interaction, click ripples, pause and replay
-- PNG export and a 6 second looping video
+- PNG export (stage, 1:1, 4:5, 9:16 or 16:9, optionally transparent) and 3, 6 or 10 second looping video
 - Save and open projects as one JSON file
+- Look links: a URL with your style and words in it, but not the photo
 
 ## Using your own photo
 
@@ -28,7 +30,7 @@ Then open http://127.0.0.1:8080. You need a server because browsers won't load E
 
 There's no face detection, so a new photo shows the full image with no blinking until you mark the eyes.
 
-For a word portrait, type in the Words box and choose **Your words** as the alphabet. Turn Detail down so the letters are big enough to read. Latin letters, digits and punctuation work best. Words mode goes back to the classic alphabet if fewer than two usable characters are left.
+For a word portrait, type in the Words box and choose **Your words** or **Spell** as the alphabet. Turn Detail down so the letters are big enough to read. Latin letters, digits and punctuation work best. Characters wider than one cell become spaces in Spell mode, and Words mode goes back to the classic alphabet if fewer than two usable characters are left.
 
 ## Controls
 
@@ -52,7 +54,7 @@ Needs Node 20 or newer. Nothing to install.
 
 ## Privacy
 
-The app makes no network requests. Photos only live in memory and are gone on reload. Settings and words are saved in local storage. Project files contain the photo, so treat them like the photo itself.
+The app makes no network requests. Photos only live in memory and are gone on reload. Settings, words and export choices are saved in local storage. Project files contain the photo, so treat them like the photo itself. Look links never do.
 
 ## Demo image
 
