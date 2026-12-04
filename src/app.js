@@ -1,4 +1,4 @@
-import { clamp, smooth, framing, blinkAt, normalizeRect, samplePixels, validateSettings } from './core.js';
+import { clamp, smooth, framing, blinkAt, normalizeRect, samplePixels, validateSettings, sanitizeWords, collectGlyphs, GLYPH_LIMIT } from './core.js';
 import { createRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -39,6 +39,8 @@ function syncControls() {
     $(`${name}-value`).textContent = name === 'density' ? settings[name] : settings[name].toFixed(2);
   }
   $('ramp').value = settings.ramp;
+  $('words').value = settings.words;
+  $('word-count').textContent = `${collectGlyphs(settings.words).length} / ${GLYPH_LIMIT}`;
   for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).checked = settings[name];
   document.querySelectorAll('[data-theme]').forEach(button => {
     const active = button.dataset.theme === settings.theme;
@@ -292,7 +294,25 @@ for (const name of ['density', 'exposure', 'contrast']) {
     if (name === 'density') { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 100); }
   });
 }
-$('ramp').addEventListener('change', () => { settings.ramp = $('ramp').value; persist(); dirty = true; });
+$('ramp').addEventListener('change', () => {
+  const next = $('ramp').value;
+  if (next === 'words' && collectGlyphs(settings.words).length < 2) {
+    $('ramp').value = settings.ramp;
+    notify('Type at least two different characters in Words first.');
+    return;
+  }
+  settings.ramp = next;
+  persist();
+  dirty = true;
+});
+$('words').addEventListener('input', () => {
+  settings.words = sanitizeWords($('words').value);
+  settings.ramp = collectGlyphs(settings.words).length >= 2 ? 'words' : 'classic';
+  $('ramp').value = settings.ramp;
+  $('word-count').textContent = `${collectGlyphs(settings.words).length} / ${GLYPH_LIMIT}`;
+  persist();
+  dirty = true;
+});
 document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
   settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
 }));
