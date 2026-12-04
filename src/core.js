@@ -19,6 +19,7 @@ export const DEFAULTS = {
   zoom: true, motion: true, blink: true, interaction: true,
 };
 
+export const PROJECT_VERSION = 1;
 export const WORD_LIMIT = 120;
 export const GLYPH_LIMIT = 28;
 
@@ -85,6 +86,27 @@ export function rankGlyphs(glyphs, measure) {
   const items = [...glyphs].map((glyph, index) => ({ glyph, index, ink: measure(glyph) }));
   items.sort((a, b) => a.ink - b.ink || a.index - b.index);
   return items.map(item => item.glyph).join('');
+}
+
+export function validateProject(value) {
+  if (!value || typeof value !== 'object' || value.app !== 'veyloglyph' || value.version !== PROJECT_VERSION) return null;
+  if (typeof value.image !== 'string' || value.image.length > 16_000_000) return null;
+  if (!/^data:image\/(?:png|jpeg|webp|avif);base64,[a-z0-9+/=\s]+$/i.test(value.image)) return null;
+  const focus = Array.isArray(value.focus) ? normalizeRect(value.focus) : null;
+  if (!focus) return null;
+  const eyes = Array.isArray(value.eyes) && value.eyes.length === 4 && value.eyes.every(Number.isFinite)
+    ? value.eyes.map(eye => eye < 0 ? -1 : clamp(eye))
+    : [-1, -1, -1, -1];
+  const name = typeof value.name === 'string'
+    ? value.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120) || 'Untitled portrait'
+    : 'Untitled portrait';
+  return {
+    settings: validateSettings(value.settings),
+    focus,
+    eyes,
+    name,
+    image: value.image,
+  };
 }
 
 export function validateSettings(values = {}) {

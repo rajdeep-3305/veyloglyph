@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { framing, normalizeRect, validateSettings, samplePixels, blinkAt, collectGlyphs, rankGlyphs, sanitizeWords, RAMPS, DEFAULTS } from '../src/core.js';
+import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, collectGlyphs, rankGlyphs, sanitizeWords, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
 
 test('framing keeps the full head inside every intermediate camera view', () => {
   const focus = [0.02, 0, 0.66, 0.66];
@@ -109,4 +109,24 @@ test('word ramp settings require at least two distinct characters', () => {
   assert.equal(validateSettings({ ramp: 'words', words: 'a a' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words', words: 'ab' }).ramp, 'words');
+});
+
+test('project files round-trip and reject malformed or oversized data', () => {
+  const image = 'data:image/png;base64,iVBORw0KGgo=';
+  const project = validateProject({
+    app: 'veyloglyph', version: PROJECT_VERSION, name: '  A portrait\u0000  ',
+    image, focus: [0.9, 0.8, 0.1, 0.2], eyes: [0.4, 0.5, -1, 2],
+    settings: { ramp: 'words', words: 'hello', density: 999 },
+  });
+  assert.equal(project.name, 'A portrait');
+  assert.deepEqual(project.focus, [0.1, 0.2, 0.9, 0.8]);
+  assert.deepEqual(project.eyes, [0.4, 0.5, -1, 1]);
+  assert.equal(project.settings.ramp, 'words');
+  assert.equal(project.settings.density, 360);
+  assert.equal(validateProject(null), null);
+  assert.equal(validateProject({ app: 'other', version: 1, image, focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 2, image, focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image: 'https://example.com/a.png', focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image, focus: [0, 0, 0.01, 0.01] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image: 'data:image/png;base64,' + 'A'.repeat(16_000_001), focus: [0, 0, 1, 1] }), null);
 });
