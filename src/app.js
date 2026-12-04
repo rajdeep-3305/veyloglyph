@@ -1,4 +1,4 @@
-import { clamp, smooth, framing, blinkAt, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT } from './core.js';
+import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT } from './core.js';
 import { createRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -20,7 +20,7 @@ let last = performance.now(), width = 1, height = 1;
 let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
 let rippleStart = -100, toastTimer, rebuildTimer;
 let draftFocus, draftEyes, tool = 'frame', drawing = false, dragStart;
-let contextLost = false, exportBusy = false;
+let contextLost = false, exportBusy = false, recording = null;
 
 function notify(message) {
   $('toast').textContent = message;
@@ -123,6 +123,7 @@ async function loadPhoto(url, name, options = {}) {
 
 function chooseFile(file) {
   if (!file) return;
+  if (recording) { notify('Finish recording before changing the photo.'); return; }
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)) {
     notify('Choose a JPG, PNG, WebP or AVIF image.');
     return;
@@ -135,17 +136,19 @@ function chooseFile(file) {
 function state() {
   const progress = settings.zoom ? smooth((time - 4.7) / 4.0) : 0;
   const camera = framing(width, height, scene.width, scene.height, focus, progress);
+  const loopPhase = recording ? recording.progress * Math.PI * 2 : null;
   if (settings.motion && time > 4) {
-    camera.x += Math.sin(time * 0.29) * 0.7;
-    camera.y += Math.sin(time * 0.8) * 0.45;
+    camera.x += (loopPhase === null ? Math.sin(time * 0.29) : Math.sin(loopPhase)) * 0.7;
+    camera.y += (loopPhase === null ? Math.sin(time * 0.8) : Math.sin(loopPhase * 2)) * 0.45;
   }
   const eyePixels = eyes.map((v, i) => v < 0 ? -100 : v * (i % 2 ? scene.height : scene.width));
   const clickAge = time - rippleStart;
   return {
     settings, time, intro, camera, focus, width, height,
-    eyes: eyePixels, blink: settings.blink && time > 4 ? blinkAt(time) : 0,
-    pointer: settings.interaction ? pointer : [-1000, -1000, 0],
-    ripple: settings.interaction && clickAge >= 0 && clickAge < 1 ? [ripple[0], ripple[1], clickAge] : [-1000, -1000, 2],
+    eyes: eyePixels, blink: recording ? loopBlink(recording.progress) : settings.blink && time > 4 ? blinkAt(time) : 0,
+    phase: loopPhase === null ? -1 : loopPhase,
+    pointer: settings.interaction && !recording ? pointer : [-1000, -1000, 0],
+    ripple: settings.interaction && !recording && clickAge >= 0 && clickAge < 1 ? [ripple[0], ripple[1], clickAge] : [-1000, -1000, 2],
   };
 }
 
@@ -156,9 +159,25 @@ function draw() {
   dirty = false;
 }
 
+function finishRecording() {
+  if (!recording || recording.stopping) return;
+  recording.stopping = true;
+  recording.recorder.stop();
+}
+
 function tick(now) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
   last = now;
+  if (recording) {
+    const progress = Math.min(1, (now - recording.started) / recording.duration);
+    recording.progress = progress;
+    time = 10 + progress * recording.duration / 1000;
+    draw();
+    $('rec-time').textContent = `${(Math.max(0, recording.duration * (1 - progress)) / 1000).toFixed(1)}s`;
+    if (progress >= 1) finishRecording();
+    requestAnimationFrame(tick);
+    return;
+  }
   if (!paused && !contextLost && !document.hidden && source) time += dt;
   const live = !paused && (time < 9 || settings.motion || settings.blink || settings.interaction && pointer[2] > 0 || time - rippleStart < 1);
   if (dirty || live) draw();
@@ -187,7 +206,7 @@ function download(blob, filename) {
 }
 
 async function exportImage() {
-  if (!scene || exportBusy || contextLost) return;
+  if (!scene || exportBusy || recording || contextLost) return;
   exportBusy = true;
   $('export').disabled = true;
   try {
@@ -201,7 +220,7 @@ async function exportImage() {
 }
 
 function saveProject() {
-  if (!source) return;
+  if (!source || recording) return;
   try {
     const project = {
       app: 'veyloglyph',
@@ -219,6 +238,7 @@ function saveProject() {
 
 async function openProject(file) {
   if (!file) return;
+  if (recording) { notify('Finish recording before opening a project.'); return; }
   if (file.size > 30 * 1024 * 1024) { notify('Choose a project smaller than 30 MB.'); return; }
   try {
     const project = validateProject(JSON.parse(await file.text()));
@@ -230,6 +250,77 @@ async function openProject(file) {
     if (loaded) notify('Project opened. The photo, framing, words, and settings are restored.');
   } catch (error) {
     notify(error.message || 'This project could not be opened.');
+  }
+}
+
+async function recordLoop() {
+  if (!scene || exportBusy || recording || contextLost) return;
+  if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+    notify('Video recording is not supported in this browser.');
+    return;
+  }
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+    .find(type => MediaRecorder.isTypeSupported?.(type));
+  if (!mime) { notify('This browser cannot record video.'); return; }
+  exportBusy = true;
+  $('record').disabled = true;
+  $('export').disabled = true;
+  $('save-project').disabled = true;
+  $('open-project').disabled = true;
+  const wasPaused = paused, wasIntro = intro, wasTime = time;
+  const wasPointer = pointer, wasRipple = ripple, wasRippleStart = rippleStart;
+  paused = true;
+  intro = false;
+  pointer = [-1000, -1000, 0];
+  ripple = [-1000, -1000, 2];
+  let stream = null;
+  try {
+    stream = canvas.captureStream(30);
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    const chunks = [];
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    const session = { started: performance.now(), duration: 6000, progress: 0, recorder, stream, aborted: false, stopping: false };
+    const finished = new Promise((resolve, reject) => {
+      recorder.onstop = resolve;
+      recorder.onerror = event => reject(event.error || new Error('Recording failed.'));
+    });
+    time = 10;
+    recording = session;
+    draw();
+    session.started = performance.now();
+    recorder.start(200);
+    stage.classList.add('recording');
+    $('rec-badge').hidden = false;
+    notify('Recording a six-second seamless loop. Keep this tab visible.');
+    await finished;
+    if (session.aborted) {
+      notify('Recording stopped because the tab was hidden.');
+    } else {
+      const blob = new Blob(chunks, { type: mime.split(';')[0] });
+      if (!blob.size) throw new Error('The recording was empty. Try again.');
+      download(blob, `veyloglyph-loop-${Date.now()}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+      notify('Loop exported. Its last frame meets its first.');
+    }
+  } catch (error) {
+    notify(error.message || 'Video recording failed.');
+  } finally {
+    stream?.getTracks().forEach(track => track.stop());
+    recording = null;
+    stage.classList.remove('recording');
+    $('rec-badge').hidden = true;
+    paused = wasPaused;
+    intro = wasIntro;
+    time = wasTime;
+    pointer = wasPointer;
+    ripple = wasRipple;
+    rippleStart = wasRippleStart;
+    last = performance.now();
+    exportBusy = false;
+    $('record').disabled = false;
+    $('export').disabled = false;
+    $('save-project').disabled = false;
+    $('open-project').disabled = false;
+    dirty = true;
   }
 }
 
@@ -291,7 +382,7 @@ function editorPoint(event) {
 }
 
 $('focus').addEventListener('click', () => {
-  if (!source) return;
+  if (!source || recording) return;
   draftFocus = [...focus]; draftEyes = [...eyes];
   setTool('frame'); drawEditor(); $('focus-dialog').showModal();
 });
@@ -328,7 +419,7 @@ $('upload').addEventListener('change', event => { chooseFile(event.target.files[
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
-$('demo').addEventListener('click', () => loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }));
+$('demo').addEventListener('click', () => { if (!recording) loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); });
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
     settings[name] = Number($(name).value); syncControls(); persist(); dirty = true;
@@ -355,11 +446,12 @@ $('words').addEventListener('input', () => {
   dirty = true;
 });
 $('save-project').addEventListener('click', saveProject);
-$('open-project').addEventListener('click', () => $('project-file').click());
+$('open-project').addEventListener('click', () => { if (!recording) $('project-file').click(); });
 $('project-file').addEventListener('change', event => {
   openProject(event.target.files[0]);
   event.target.value = '';
 });
+$('record').addEventListener('click', recordLoop);
 document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
   settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
 }));
@@ -367,10 +459,10 @@ for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventL
   settings[name] = $(name).checked; persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
-$('pause').addEventListener('click', () => { paused = !paused; dirty = true; syncControls(); });
-$('replay').addEventListener('click', replay);
+$('pause').addEventListener('click', () => { if (recording) return; paused = !paused; dirty = true; syncControls(); });
+$('replay').addEventListener('click', () => { if (!recording) replay(); });
 $('export').addEventListener('click', exportImage);
-$('fullscreen').addEventListener('click', fullscreen);
+$('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
 canvas.addEventListener('pointermove', move);
 canvas.addEventListener('pointerleave', leave);
 canvas.addEventListener('pointerdown', event => {
@@ -383,18 +475,26 @@ canvas.addEventListener('pointerup', event => { if (event.pointerType !== 'mouse
 canvas.addEventListener('pointercancel', leave);
 window.addEventListener('blur', leave);
 window.addEventListener('keydown', event => {
-  if (/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) || $('focus-dialog').open) return;
+  if (recording || /INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName) || $('focus-dialog').open) return;
   if (event.code === 'Space') { event.preventDefault(); $('pause').click(); }
   if (event.key.toLowerCase() === 'r') replay();
   if (event.key.toLowerCase() === 'f') fullscreen();
 });
-window.addEventListener('dragover', event => { event.preventDefault(); stage.classList.add('dragging'); });
+window.addEventListener('dragover', event => { event.preventDefault(); if (!recording) stage.classList.add('dragging'); });
 window.addEventListener('dragleave', event => { if (!event.relatedTarget) stage.classList.remove('dragging'); });
 window.addEventListener('drop', event => {
   event.preventDefault(); stage.classList.remove('dragging');
+  if (recording) { notify('Finish recording before changing the photo.'); return; }
   chooseFile(event.dataTransfer.files[0]);
 });
-document.addEventListener('visibilitychange', () => { last = performance.now(); leave(); });
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  if (document.hidden && recording && !recording.stopping) {
+    recording.aborted = true;
+    finishRecording();
+  }
+  leave();
+});
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault(); contextLost = true; notify('Graphics paused. Waiting for the GPU to recover.');
 });

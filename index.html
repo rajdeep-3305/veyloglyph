@@ -21,6 +21,7 @@
       <div class="stage-top"><span>LIVE CANVAS <span class="slash">/</span> <span id="render-mode">INITIALIZING</span></span><button class="text-button" id="fullscreen" title="Fullscreen (F)">Expand ↗</button></div>
       <div class="stage-bottom"><div><span class="eyebrow">LIGHT BECOMES LANGUAGE</span><h1>A different kind<br>of presence.</h1></div><div class="canvas-meta"><span id="cell-count">—</span><span id="phase">Preparing your portrait</span></div></div>
       <div class="loading" id="loading" role="status"><span class="loader">#</span><span>Finding the details…</span></div>
+      <div class="rec-badge" id="rec-badge" hidden><span class="rec-dot"></span>REC <span id="rec-time">6.0s</span></div>
       <div class="drop-hint">Drop a photograph to begin</div>
     </section>
     <aside class="panel" aria-label="Portrait controls">
@@ -76,9 +77,10 @@
         <div class="keep-actions">
           <button class="button secondary" id="save-project">Save project <span aria-hidden="true">↓</span></button>
           <button class="button secondary" id="open-project">Open project <span aria-hidden="true">↥</span></button>
+          <button class="button secondary" id="record">Record 6s loop <span aria-hidden="true">●</span></button>
           <input type="file" id="project-file" accept="application/json,.json" hidden>
         </div>
-        <p class="hint">A project keeps the photo, framing, words, and settings in one file.</p>
+        <p class="hint">A project keeps the photo, framing, words, and settings in one file. Recording exports a silent six-second loop.</p>
       </section>
       <footer class="panel-footer"><span>BUILT FROM LIGHT, NOT MODELS.</span><span>01 / VEYLOGLYPH</span></footer>
     </aside>
