@@ -199,6 +199,7 @@ class GPURenderer {
   }
   setTransparent(value) {
     this.transparent = !!value;
+    this.gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
   }
   dispose() {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -255,7 +256,6 @@ class GPURenderer {
     const gl = this.gl, u = this.uniforms, s = this.scene;
     if (!s || gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
