@@ -2,6 +2,7 @@
   "name": "Veyloglyph",
   "short_name": "Veyloglyph",
   "description": "Turn a photograph into a living field of type. Local-only, no uploads, no account.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
