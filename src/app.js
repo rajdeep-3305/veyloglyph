@@ -176,8 +176,9 @@ function state() {
   const camera = framing(width, height, scene.width, scene.height, focus, progress);
   const loopPhase = recording ? recording.progress * Math.PI * 2 : null;
   if (settings.motion && time > 4) {
-    camera.x += (loopPhase === null ? Math.sin(time * 0.29) : Math.sin(loopPhase)) * 0.7;
-    camera.y += (loopPhase === null ? Math.sin(time * 0.8) : Math.sin(loopPhase * 2)) * 0.45;
+    const sway = Math.max(width, height) / 1000;
+    camera.x += (loopPhase === null ? Math.sin(time * 0.29) : Math.sin(loopPhase)) * 0.7 * sway;
+    camera.y += (loopPhase === null ? Math.sin(time * 0.8) : Math.sin(loopPhase * 2)) * 0.45 * sway;
   }
   const eyePixels = eyes.map((v, i) => v < 0 ? -100 : v * (i % 2 ? scene.height : scene.width));
   const clickAge = time - rippleStart;
