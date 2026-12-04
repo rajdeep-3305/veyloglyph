@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, loopBlink, collectGlyphs, rankGlyphs, sanitizeWords, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
+import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, loopBlink, collectGlyphs, rankGlyphs, sanitizeWords, encodeLook, decodeLook, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
 
 test('framing keeps the full head inside every intermediate camera view', () => {
   const focus = [0.02, 0, 0.66, 0.66];
@@ -111,6 +111,22 @@ test('word ramp settings require at least two distinct characters', () => {
   assert.equal(validateSettings({ ramp: 'words', words: 'ab' }).ramp, 'words');
   assert.equal(validateSettings({ ramp: 'spell', words: 'ab' }).ramp, 'spell');
   assert.equal(validateSettings({ ramp: 'spell', words: 'a' }).ramp, 'classic');
+});
+
+test('look links round-trip style and never carry a photo', () => {
+  const look = encodeLook({ theme: 'amber', ramp: 'spell', words: 'Stay curious', density: 140, motion: false });
+  assert.doesNotMatch(look, /data:image/);
+  assert.match(look, /^[A-Za-z0-9_-]+$/);
+  const restored = decodeLook(look);
+  assert.equal(restored.theme, 'amber');
+  assert.equal(restored.ramp, 'spell');
+  assert.equal(restored.words, 'Stay curious');
+  assert.equal(restored.density, 140);
+  assert.equal(restored.motion, false);
+  assert.equal(decodeLook('not-base64'), null);
+  assert.equal(decodeLook(''), null);
+  assert.equal(decodeLook(null), null);
+  assert.equal(decodeLook(encodeLook({ ramp: 'spell', words: '你好世界' })).words, '你好世界');
 });
 
 test('loop blink rests at both endpoints and stays bounded', () => {

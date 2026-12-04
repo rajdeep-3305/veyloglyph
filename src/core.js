@@ -115,6 +115,30 @@ export function validateProject(value) {
   };
 }
 
+// Look links carry style only. The photo never enters the URL.
+export function encodeLook(settings) {
+  const json = JSON.stringify(validateSettings(settings));
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeLook(value) {
+  if (typeof value !== 'string' || value.length < 8 || value.length > 4000) return null;
+  try {
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (!['density', 'exposure', 'contrast', 'ramp', 'theme', 'words', 'zoom', 'motion', 'blink', 'interaction'].some(key => key in parsed)) return null;
+    return validateSettings(parsed);
+  } catch {
+    return null;
+  }
+}
+
 export function validateSettings(values = {}) {
   if (!values || typeof values !== 'object') values = {};
   const out = { ...DEFAULTS };
