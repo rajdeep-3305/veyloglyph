@@ -37,7 +37,7 @@ let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 
 let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty = true;
 let last = performance.now(), width = 1, height = 1;
 let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
-let rippleStart = -100, toastTimer, rebuildTimer;
+let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer;
 let draftFocus, draftEyes, tool = 'frame', drawing = false, dragStart;
 let contextLost = false, exportBusy = false, recording = null;
 let webcamState = null;
@@ -331,9 +331,16 @@ function point(event) {
   return [event.clientX - rect.left, event.clientY - rect.top];
 }
 
+function resetStageIdle() {
+  stage.classList.remove('stage-idle');
+  clearTimeout(stageIdleTimer);
+  if (source) stageIdleTimer = setTimeout(() => { if (!paused) stage.classList.add('stage-idle'); }, 2500);
+}
+
 function move(event) {
   pointer = [...point(event), 1];
   dirty = true;
+  resetStageIdle();
 }
 
 function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
@@ -674,7 +681,7 @@ for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventL
   settings[name] = $(name).checked; persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
-$('pause').addEventListener('click', () => { if (recording) return; paused = !paused; dirty = true; syncControls(); });
+$('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
 $('export').addEventListener('click', exportImage);
 $('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
@@ -730,6 +737,7 @@ try {
   resize();
   await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
   if (lookFromLink) notify('Look applied from the link. Add your own photo to make it yours.');
+  resetStageIdle();
   requestAnimationFrame(tick);
 } catch (error) {
   console.error(error);

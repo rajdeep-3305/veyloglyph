@@ -26,5 +26,12 @@
 /* Source section webcam/reset header buttons */
 .source-actions-top{display:flex;gap:12px;align-items:center}
 
+/* Stage overlay auto-hide on inactivity */
+.stage-top,.stage-bottom{transition:opacity 0.5s}
+.stage.stage-idle .stage-top,.stage.stage-idle .stage-bottom{opacity:0}
+.stage.stage-idle .stage-top button,.stage.stage-idle .stage-bottom button{pointer-events:none}
+@media(hover:none){.stage.stage-idle .stage-top,.stage.stage-idle .stage-bottom{opacity:1}}
+@media(hover:none){.stage.stage-idle .stage-top button,.stage.stage-idle .stage-bottom button{pointer-events:auto}}
+
 /* Webcam button active state */
 #webcam.active{color:var(--accent)}
