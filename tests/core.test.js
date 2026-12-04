@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { framing, normalizeRect, validateSettings, samplePixels, blinkAt, RAMPS, DEFAULTS } from '../src/core.js';
+
+test('framing keeps the full head inside every intermediate camera view', () => {
+  const focus = [0.02, 0, 0.66, 0.66];
+  for (const [w, h] of [[1432, 784], [375, 812], [1920, 1080], [812, 375], [320, 400]]) {
+    for (let step = 0; step <= 100; step++) {
+      const c = framing(w, h, 640, 640, focus, step / 100);
+      assert(focus[0] * 640 * c.scale + c.x >= 0);
+      assert(focus[2] * 640 * c.scale + c.x <= w);
+      assert(focus[1] * 640 * c.scale + c.y >= 0);
+      assert(focus[3] * 640 * c.scale + c.y <= h);
+    }
+  }
+});
+
+test('full view preserves arbitrary image aspect ratios without clipping', () => {
+  for (const [iw, ih] of [[1200, 600], [600, 1200], [640, 640]]) {
+    const c = framing(375, 812, iw, ih, [0, 0, 1, 1], 0);
+    assert(c.x >= 0 && c.y >= 0);
+    assert(iw * c.scale + c.x <= 375);
+    assert(ih * c.scale + c.y <= 812);
+  }
+});
+
+test('focus rectangles normalize reversed drags, clamp edges, and reject tiny boxes', () => {
+  assert.deepEqual(normalizeRect([0.8, 0.9, 0.1, 0.2]), [0.1, 0.2, 0.8, 0.9]);
+  assert.deepEqual(normalizeRect([-1, -1, 2, 2]), [0, 0, 1, 1]);
+  assert.equal(normalizeRect([0.1, 0.1, 0.11, 0.12]), null);
+});
+
+test('stored preferences cannot introduce invalid rendering values', () => {
+  assert.deepEqual(validateSettings(null), DEFAULTS);
+  assert.deepEqual(validateSettings('invalid'), DEFAULTS);
+  const result = validateSettings({ density: 999, exposure: NaN, contrast: -1, theme: '__proto__', ramp: 'missing', motion: 'yes' });
+  assert.equal(result.density, 360);
+  assert.equal(result.exposure, DEFAULTS.exposure);
+  assert.equal(result.contrast, 0.6);
+  assert.equal(result.theme, 'silver');
+  assert.equal(result.ramp, 'classic');
+  assert.equal(result.motion, true);
+});
+
+test('transparent images do not create visible cells', () => {
+  const result = samplePixels(new Uint8ClampedArray(4 * 16 * 16), 16, 16, 8);
+  assert.equal(result.count, 0);
+});
+
+test('sampling produces finite colors and bounds for dark, flat, and tiny images', () => {
+  for (const value of [0, 64, 255]) {
+    const data = new Uint8ClampedArray(4 * 8 * 8);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = data[i + 1] = data[i + 2] = value;
+      data[i + 3] = 255;
+    }
+    const scene = samplePixels(data, 8, 8, 12);
+    assert(scene.count > 0);
+    assert([...scene.cells].every(Number.isFinite));
+    if (value === 255) assert.equal(scene.cells[2], 1);
+    for (let i = 0; i < scene.cells.length; i += 7) {
+      assert(scene.cells[i] >= 0 && scene.cells[i] <= 8);
+      assert(scene.cells[i + 1] >= 0 && scene.cells[i + 1] <= 8);
+      assert(scene.cells[i + 2] >= 0 && scene.cells[i + 2] <= 1);
+    }
+  }
+});
+
+test('extremely narrow images have a bounded cell count', () => {
+  const pixels = new Uint8ClampedArray(4 * 1024).fill(255);
+  const result = samplePixels(pixels, 1, 1024, 360);
+  assert(result.count <= 120_360);
+  assert(result.cells.length <= 120_360 * 7);
+});
+
+test('invalid pixel buffers and densities are rejected', () => {
+  assert.throws(() => samplePixels(new Uint8Array(4), 0, 0, 260));
+  assert.throws(() => samplePixels(new Uint8Array(4), 1, 1, Infinity));
+});
+
+test('blink controller stays bounded and contains open and closed intervals', () => {
+  for (let t = 0; t < 60; t += 0.013) assert(blinkAt(t) >= 0 && blinkAt(t) <= 1);
+  assert.equal(blinkAt(1), 0);
+  assert.equal(blinkAt(5.41), 1);
+});
+
+test('glyph ramps begin with transparent space and contain usable characters', () => {
+  for (const ramp of Object.values(RAMPS)) {
+    assert.equal(ramp[0], ' ');
+    assert(ramp.length >= 3);
+  }
+});
