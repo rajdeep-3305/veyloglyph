@@ -196,7 +196,14 @@ class GPURenderer {
     this.canvas = canvas;
     this.gl = gl;
     this.mode = 'WEBGL 2 / GPU';
+    this.transparent = false;
     this.initialize();
+  }
+  setTransparent(value) {
+    this.transparent = !!value;
+  }
+  dispose() {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   initialize() {
     const gl = this.gl;
@@ -236,7 +243,7 @@ class GPURenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(8 / 255, 10 / 255, 9 / 255, 1);
+    gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
     this.ramp = null;
     if (this.scene) this.setScene(this.scene);
   }
@@ -250,6 +257,7 @@ class GPURenderer {
     const gl = this.gl, u = this.uniforms, s = this.scene;
     if (!s || gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
@@ -290,19 +298,27 @@ class GPURenderer {
 // The fallback renders actual characters, not an image filter. It deliberately
 // skips eye deformation and keeps motion subtle on devices without WebGL 2.
 class CanvasRenderer {
-  constructor(canvas) {
+  constructor(canvas, transparent = false) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas.getContext('2d', { alpha: transparent });
     this.mode = 'CANVAS 2D';
+    this.transparent = !!transparent;
   }
+  setTransparent(value) {
+    this.transparent = !!value;
+  }
+  dispose() {}
   setScene(scene) { this.scene = scene; }
   render(state) {
     const ctx = this.ctx, s = this.scene;
     if (!s) return;
     const dpr = this.canvas.width / state.width;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#080a09';
-    ctx.fillRect(0, 0, state.width, state.height);
+    if (this.transparent) ctx.clearRect(0, 0, state.width, state.height);
+    else {
+      ctx.fillStyle = '#080a09';
+      ctx.fillRect(0, 0, state.width, state.height);
+    }
     const fontSize = s.ch * state.camera.scale * 0.94;
     ctx.font = `500 ${fontSize}px ${MONO}`;
     ctx.textAlign = 'center';
@@ -340,7 +356,10 @@ class CanvasRenderer {
   }
 }
 
-export function createRenderer(canvas, forceCanvas = false) {
-  const gl = !forceCanvas && canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
-  return gl ? new GPURenderer(canvas, gl) : new CanvasRenderer(canvas);
+export function createRenderer(canvas, options = {}) {
+  const { forceCanvas = false, alpha = false } = typeof options === 'boolean' ? { forceCanvas: options } : options;
+  const gl = !forceCanvas && canvas.getContext('webgl2', { alpha, antialias: false, preserveDrawingBuffer: true });
+  const renderer = gl ? new GPURenderer(canvas, gl) : new CanvasRenderer(canvas, alpha);
+  renderer.setTransparent?.(alpha);
+  return renderer;
 }
