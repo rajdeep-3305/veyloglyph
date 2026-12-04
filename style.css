@@ -18,3 +18,7 @@
 @keyframes recpulse{50%{opacity:.25}}
 .stage.recording{box-shadow:inset 0 0 0 1px #6a332c}
 @media(max-width:640px){.words-field{font-size:13px}.rec-badge{top:52px}}
+.export-options{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 10px;margin:14px 0 4px}
+.export-options label{font-size:10px;color:var(--muted)}
+.export-options select{padding:8px 9px}
+@media(max-width:640px){.export-options label{font-size:11px}}

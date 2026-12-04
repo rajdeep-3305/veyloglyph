@@ -78,10 +78,29 @@
           <button class="button secondary" id="save-project">Save project <span aria-hidden="true">↓</span></button>
           <button class="button secondary" id="open-project">Open project <span aria-hidden="true">↥</span></button>
           <button class="button secondary" id="copy-look">Copy look link <span aria-hidden="true">⧉</span></button>
-          <button class="button secondary" id="record">Record 6s loop <span aria-hidden="true">●</span></button>
           <input type="file" id="project-file" accept="application/json,.json" hidden>
         </div>
-        <p class="hint">A project keeps the photo, framing, words, and settings in one file. Recording exports a silent six-second loop.</p>
+        <div class="export-options">
+          <label for="export-size">Frame</label>
+          <select id="export-size">
+            <option value="stage">Stage · current shape</option>
+            <option value="square">Square · 1:1</option>
+            <option value="portrait">Portrait · 4:5</option>
+            <option value="story">Story · 9:16</option>
+            <option value="wide">Wide · 16:9</option>
+          </select>
+          <label for="loop-length">Loop</label>
+          <select id="loop-length">
+            <option value="3">3 seconds</option>
+            <option value="6" selected>6 seconds</option>
+            <option value="10">10 seconds</option>
+          </select>
+        </div>
+        <label class="toggle"><span>Transparent PNG</span><input type="checkbox" id="transparent"><span class="switch"></span></label>
+        <div class="keep-actions">
+          <button class="button secondary" id="record">Record 6s loop <span aria-hidden="true">●</span></button>
+        </div>
+        <p class="hint">A project keeps the photo, framing, words, and settings in one file. A look link carries style only, never the photo. Recording exports a silent loop.</p>
       </section>
       <footer class="panel-footer"><span>BUILT FROM LIGHT, NOT MODELS.</span><span>01 / VEYLOGLYPH</span></footer>
     </aside>

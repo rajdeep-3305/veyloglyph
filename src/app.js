@@ -17,6 +17,20 @@ try {
 } catch { /* A malformed look link falls back to stored preferences. */ }
 if (reducedMotion) Object.assign(settings, { motion: false, zoom: false, blink: false });
 
+const FRAME_SIZES = {
+  square: [1600, 1600],
+  portrait: [1600, 2000],
+  story: [1080, 1920],
+  wide: [1920, 1080],
+};
+const exportPrefs = { frame: 'stage', loop: 6, transparent: false };
+try {
+  const saved = JSON.parse(localStorage.getItem('veyloglyph.export') || '{}');
+  if (saved.frame === 'stage' || Object.hasOwn(FRAME_SIZES, saved.frame)) exportPrefs.frame = saved.frame;
+  if ([3, 6, 10].includes(saved.loop)) exportPrefs.loop = saved.loop;
+  if (typeof saved.transparent === 'boolean') exportPrefs.transparent = saved.transparent;
+} catch { /* Export preferences are optional. */ }
+
 let renderer;
 let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait';
 let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 / 640];
@@ -38,11 +52,23 @@ function persist() {
   try { localStorage.setItem('veyloglyph.settings', JSON.stringify(settings)); } catch { /* Private browsing may block storage. */ }
 }
 
+function persistExport() {
+  try { localStorage.setItem('veyloglyph.export', JSON.stringify(exportPrefs)); } catch { /* Export preferences are optional. */ }
+}
+
 function updateWordCount() {
   const spell = settings.ramp === 'spell';
   const count = spell ? Array.from(settings.words).length : collectGlyphs(settings.words).length;
   $('word-count').textContent = `${count} / ${spell ? SPELL_LIMIT : GLYPH_LIMIT}`;
   $('word-count').title = spell ? 'Characters in the phrase / maximum' : 'Distinct characters used / maximum';
+}
+
+function syncExportControls() {
+  $('export-size').value = exportPrefs.frame;
+  $('loop-length').value = String(exportPrefs.loop);
+  $('transparent').checked = exportPrefs.transparent;
+  $('record').innerHTML = `Record ${exportPrefs.loop}s loop <span aria-hidden="true">●</span>`;
+  $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
 }
 
 function syncControls() {
@@ -164,6 +190,41 @@ function state() {
   };
 }
 
+function frameState(w, h, at, loopProgress = null, intro = false) {
+  const progress = settings.zoom ? smooth((at - 4.7) / 4.0) : 0;
+  const camera = framing(w, h, scene.width, scene.height, focus, progress);
+  const loopPhase = loopProgress === null ? null : loopProgress * Math.PI * 2;
+  if (settings.motion && at > 4) {
+    const sway = Math.max(w, h) / 1000;
+    camera.x += (loopPhase === null ? Math.sin(at * 0.29) : Math.sin(loopPhase)) * 0.7 * sway;
+    camera.y += (loopPhase === null ? Math.sin(at * 0.8) : Math.sin(loopPhase * 2)) * 0.45 * sway;
+  }
+  return {
+    settings, time: at, intro, camera, focus, width: w, height: h,
+    eyes: eyes.map((v, i) => v < 0 ? -100 : v * (i % 2 ? scene.height : scene.width)),
+    blink: loopProgress === null ? (settings.blink && at > 4 ? blinkAt(at) : 0) : loopBlink(loopProgress),
+    phase: loopPhase,
+    pointer: [-1000, -1000, 0],
+    ripple: [-1000, -1000, 2],
+  };
+}
+
+function exportDimensions() {
+  if (exportPrefs.frame !== 'stage') return FRAME_SIZES[exportPrefs.frame];
+  const scale = Math.min(1, 2400 / Math.max(canvas.width, canvas.height));
+  return [Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale))];
+}
+
+function createExportSurface(w, h, transparent = false) {
+  const surface = document.createElement('canvas');
+  surface.width = w;
+  surface.height = h;
+  const target = createRenderer(surface, { forceCanvas: renderer.mode === 'CANVAS 2D', alpha: transparent });
+  target.setScene(scene);
+  target.setTransparent?.(transparent);
+  return { canvas: surface, renderer: target };
+}
+
 function draw() {
   if (!scene || !renderer || contextLost) return;
   renderer.render(state());
@@ -183,8 +244,7 @@ function tick(now) {
   if (recording) {
     const progress = Math.min(1, (now - recording.started) / recording.duration);
     recording.progress = progress;
-    time = 10 + progress * recording.duration / 1000;
-    draw();
+    recording.renderer.render(frameState(recording.canvas.width, recording.canvas.height, 10 + progress * recording.duration / 1000, progress));
     $('rec-time').textContent = `${(Math.max(0, recording.duration * (1 - progress)) / 1000).toFixed(1)}s`;
     if (progress >= 1) finishRecording();
     requestAnimationFrame(tick);
@@ -222,11 +282,20 @@ async function exportImage() {
   exportBusy = true;
   $('export').disabled = true;
   try {
-    draw();
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const [w, h] = exportDimensions();
+    const target = createExportSurface(w, h, exportPrefs.transparent);
+    let blob;
+    try {
+      target.renderer.render(frameState(w, h, time, null, intro));
+      blob = await new Promise(resolve => target.canvas.toBlob(resolve, 'image/png'));
+    } finally {
+      target.renderer.dispose?.();
+    }
     if (!blob) throw new Error('Image export failed. Try again.');
-    download(blob, `veyloglyph-${settings.theme}-${Date.now()}.png`);
-    notify('Canvas exported as PNG. Interface not included.');
+    download(blob, `veyloglyph-${exportPrefs.frame}-${settings.theme}-${Date.now()}.png`);
+    notify(exportPrefs.transparent
+      ? 'Transparent PNG exported. Interface not included.'
+      : 'Image exported as PNG. Interface not included.');
   } catch (error) { notify(error.message); }
   finally { exportBusy = false; $('export').disabled = false; }
 }
@@ -300,7 +369,7 @@ async function openProject(file) {
 
 async function recordLoop() {
   if (!scene || exportBusy || recording || contextLost) return;
-  if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+  if (!HTMLCanvasElement.prototype.captureStream || typeof MediaRecorder === 'undefined') {
     notify('Video recording is not supported in this browser.');
     return;
   }
@@ -312,38 +381,42 @@ async function recordLoop() {
   $('export').disabled = true;
   $('save-project').disabled = true;
   $('open-project').disabled = true;
-  const wasPaused = paused, wasIntro = intro, wasTime = time;
-  const wasPointer = pointer, wasRipple = ripple, wasRippleStart = rippleStart;
-  paused = true;
-  intro = false;
-  pointer = [-1000, -1000, 0];
-  ripple = [-1000, -1000, 2];
+  $('copy-look').disabled = true;
+  $('export-size').disabled = true;
+  $('loop-length').disabled = true;
+  $('transparent').disabled = true;
   let stream = null;
+  let target = null;
   try {
-    stream = canvas.captureStream(30);
+    const [w, h] = exportDimensions();
+    target = createExportSurface(w, h);
+    target.renderer.render(frameState(w, h, 10, 0));
+    stream = target.canvas.captureStream(30);
     const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
     const chunks = [];
     recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
-    const session = { started: performance.now(), duration: 6000, progress: 0, recorder, stream, aborted: false, stopping: false };
+    const session = {
+      started: performance.now(), duration: exportPrefs.loop * 1000, progress: 0,
+      recorder, stream, canvas: target.canvas, renderer: target.renderer,
+      aborted: false, stopping: false,
+    };
     const finished = new Promise((resolve, reject) => {
       recorder.onstop = resolve;
       recorder.onerror = event => reject(event.error || new Error('Recording failed.'));
     });
-    time = 10;
     recording = session;
-    draw();
-    session.started = performance.now();
     recorder.start(200);
+    $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
     stage.classList.add('recording');
     $('rec-badge').hidden = false;
-    notify('Recording a six-second seamless loop. Keep this tab visible.');
+    notify(`Recording a ${exportPrefs.loop}-second seamless loop. Keep this tab visible.`);
     await finished;
     if (session.aborted) {
       notify('Recording stopped because the tab was hidden.');
     } else {
       const blob = new Blob(chunks, { type: mime.split(';')[0] });
       if (!blob.size) throw new Error('The recording was empty. Try again.');
-      download(blob, `veyloglyph-loop-${Date.now()}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+      download(blob, `veyloglyph-loop-${exportPrefs.loop}s-${Date.now()}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
       notify('Loop exported. Its last frame meets its first.');
     }
   } catch (error) {
@@ -351,20 +424,19 @@ async function recordLoop() {
   } finally {
     stream?.getTracks().forEach(track => track.stop());
     recording = null;
+    target?.renderer.dispose?.();
     stage.classList.remove('recording');
     $('rec-badge').hidden = true;
-    paused = wasPaused;
-    intro = wasIntro;
-    time = wasTime;
-    pointer = wasPointer;
-    ripple = wasRipple;
-    rippleStart = wasRippleStart;
     last = performance.now();
     exportBusy = false;
     $('record').disabled = false;
     $('export').disabled = false;
     $('save-project').disabled = false;
     $('open-project').disabled = false;
+    $('copy-look').disabled = false;
+    $('export-size').disabled = false;
+    $('loop-length').disabled = false;
+    $('transparent').disabled = false;
     dirty = true;
   }
 }
@@ -503,6 +575,19 @@ $('words').addEventListener('input', () => {
 $('save-project').addEventListener('click', saveProject);
 $('open-project').addEventListener('click', () => { if (!recording) $('project-file').click(); });
 $('copy-look').addEventListener('click', copyLookLink);
+$('export-size').addEventListener('change', () => {
+  exportPrefs.frame = $('export-size').value;
+  persistExport();
+});
+$('loop-length').addEventListener('change', () => {
+  exportPrefs.loop = Number($('loop-length').value) || 6;
+  persistExport();
+  syncExportControls();
+});
+$('transparent').addEventListener('change', () => {
+  exportPrefs.transparent = $('transparent').checked;
+  persistExport();
+});
 $('project-file').addEventListener('change', event => {
   openProject(event.target.files[0]);
   event.target.value = '';
@@ -566,6 +651,7 @@ try {
     $('blink').closest('label').title = 'Eye deformation requires WebGL 2.';
   }
   syncControls();
+  syncExportControls();
   new ResizeObserver(resize).observe(stage);
   resize();
   await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
