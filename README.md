@@ -4,6 +4,10 @@ Turn a photo into an animated portrait made of text. It all runs in your browser
 
 Live demo: https://rajdeep-3305.github.io/veyloglyph/
 
+<p align="center">
+  <img src="assets/demo.gif" alt="Veyloglyph walkthrough: the portrait forms, switches palettes, then becomes a word portrait" width="880">
+</p>
+
 ## Running it
 
 ```sh
