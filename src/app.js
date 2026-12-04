@@ -662,3 +662,7 @@ try {
   $('loading').lastElementChild.textContent = 'Graphics could not start. Reload with ?canvas=1 for the compatibility renderer.';
   notify('Graphics initialization failed. Try the Canvas compatibility mode.');
 }
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
