@@ -186,7 +186,7 @@ async function startWebcam() {
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
-    video.play();
+    video.play().catch(() => {});
     const camCanvas = document.createElement('canvas');
     source = camCanvas;
     sourceName = 'Live camera';
@@ -220,6 +220,9 @@ async function startWebcam() {
       }
     };
     webcamState = { stream, video, rafId: null };
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      if (webcamState?.stream === stream) { stopWebcam(); notify('The camera stopped.'); }
+    });
     webcamState.rafId = requestAnimationFrame(captureLoop);
   } catch (err) {
     const isPermission = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError';
@@ -681,6 +684,8 @@ for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventL
   settings[name] = $(name).checked; persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
+if (!stage.requestFullscreen) $('fullscreen').hidden = true;
+stage.addEventListener('focusin', resetStageIdle);
 $('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
