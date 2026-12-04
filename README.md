@@ -42,6 +42,7 @@ For a word portrait, type in the Words box and choose **Your words** or **Spell*
 | Space | Pause or resume |
 | R | Replay the intro |
 | F | Fullscreen |
+| ? | Show the shortcuts |
 | Move the pointer | Pushes nearby characters around |
 | Click or tap | Ripple |
 

@@ -33,5 +33,14 @@
 @media(hover:none){.stage.stage-idle .stage-top,.stage.stage-idle .stage-bottom{opacity:1}}
 @media(hover:none){.stage.stage-idle .stage-top button,.stage.stage-idle .stage-bottom button{pointer-events:auto}}
 
+/* Stage top right button group */
+.stage-top-right{display:flex;align-items:center;gap:14px}
+.stage-top-right .text-button{pointer-events:auto}
+
 /* Webcam button active state */
 #webcam.active{color:var(--accent)}
+
+/* Shortcuts dialog table */
+.shortcuts-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:18px}
+.shortcuts-table td{padding:10px 0;border-bottom:1px solid var(--border);color:var(--ink)}
+.shortcuts-table td:first-child{font:11px var(--mono);color:var(--accent);white-space:nowrap;width:130px;padding-right:20px}

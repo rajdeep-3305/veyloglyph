@@ -681,6 +681,7 @@ for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventL
   settings[name] = $(name).checked; persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
+$('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
 $('export').addEventListener('click', exportImage);
@@ -701,6 +702,7 @@ window.addEventListener('keydown', event => {
   if (event.code === 'Space') { event.preventDefault(); $('pause').click(); }
   if (event.key.toLowerCase() === 'r') replay();
   if (event.key.toLowerCase() === 'f') fullscreen();
+  if (event.key === '?') $('shortcuts-dialog').showModal();
 });
 window.addEventListener('dragover', event => { event.preventDefault(); if (!recording) stage.classList.add('dragging'); });
 window.addEventListener('dragleave', event => { if (!event.relatedTarget) stage.classList.remove('dragging'); });

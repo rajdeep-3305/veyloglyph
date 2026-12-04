@@ -35,7 +35,7 @@
   <main class="studio">
     <section class="stage" id="stage" aria-label="Portrait preview">
       <canvas id="portrait" role="img" aria-label="Animated ASCII portrait. Use the controls to change its appearance."></canvas>
-      <div class="stage-top"><span>LIVE CANVAS <span class="slash">/</span> <span id="render-mode">INITIALIZING</span></span><button class="text-button" id="fullscreen" title="Fullscreen (F)">Expand ↗</button></div>
+      <div class="stage-top"><span>LIVE CANVAS <span class="slash">/</span> <span id="render-mode">INITIALIZING</span></span><div class="stage-top-right"><button class="text-button" id="shortcuts-btn" title="Keyboard shortcuts (?)">?</button><button class="text-button" id="fullscreen" title="Fullscreen (F)">Expand ↗</button></div></div>
       <div class="stage-bottom"><div><span class="eyebrow">LIGHT BECOMES LANGUAGE</span><h1>A different kind<br>of presence.</h1></div><div class="canvas-meta"><span id="cell-count">—</span><span id="phase">Preparing your portrait</span></div></div>
       <div class="loading" id="loading" role="status"><span class="loader">#</span><span>Finding the details…</span></div>
       <div class="rec-badge" id="rec-badge" hidden><span class="rec-dot"></span>REC <span id="rec-time">6.0s</span></div>
@@ -131,6 +131,22 @@
       <canvas id="focus-canvas" role="img" aria-label="Draw the framing rectangle or tap to mark an eye"></canvas>
       <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner.</p>
       <div class="editor-actions"><button class="button secondary" value="cancel">Cancel</button><button type="button" class="button primary" id="save-focus">Use this framing ↗</button></div>
+    </form>
+  </dialog>
+  <dialog id="shortcuts-dialog" aria-label="Keyboard shortcuts">
+    <form method="dialog" class="editor">
+      <div class="editor-heading"><div><span class="eyebrow">CONTROLS</span><h2>Keyboard shortcuts.</h2></div><button class="icon-button" aria-label="Close shortcuts">×</button></div>
+      <table class="shortcuts-table">
+        <tbody>
+          <tr><td>Space</td><td>Pause or resume animation</td></tr>
+          <tr><td>R</td><td>Replay the introduction</td></tr>
+          <tr><td>F</td><td>Enter or leave fullscreen</td></tr>
+          <tr><td>?</td><td>Show this panel</td></tr>
+          <tr><td>Pointer move</td><td>Gently push nearby characters</td></tr>
+          <tr><td>Click / tap</td><td>Send a ripple through the portrait</td></tr>
+          <tr><td>Drag photo</td><td>Drop a new image anywhere on the stage</td></tr>
+        </tbody>
+      </table>
     </form>
   </dialog>
   <script type="module" src="./src/app.js"></script>
