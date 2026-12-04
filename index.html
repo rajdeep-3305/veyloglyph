@@ -34,7 +34,7 @@
   </header>
   <main class="studio">
     <section class="stage" id="stage" aria-label="Portrait preview">
-      <canvas id="portrait" aria-label="Animated ASCII portrait. Use the controls to change its appearance."></canvas>
+      <canvas id="portrait" role="img" aria-label="Animated ASCII portrait. Use the controls to change its appearance."></canvas>
       <div class="stage-top"><span>LIVE CANVAS <span class="slash">/</span> <span id="render-mode">INITIALIZING</span></span><button class="text-button" id="fullscreen" title="Fullscreen (F)">Expand ↗</button></div>
       <div class="stage-bottom"><div><span class="eyebrow">LIGHT BECOMES LANGUAGE</span><h1>A different kind<br>of presence.</h1></div><div class="canvas-meta"><span id="cell-count">—</span><span id="phase">Preparing your portrait</span></div></div>
       <div class="loading" id="loading" role="status"><span class="loader">#</span><span>Finding the details…</span></div>
@@ -128,7 +128,7 @@
       <div class="editor-heading"><div><span class="eyebrow">COMPOSITION</span><h2>Keep the person in focus.</h2></div><button class="icon-button" value="cancel" aria-label="Close framing editor">×</button></div>
       <p>Draw a box around the complete head, including hair and chin. Optionally mark each eye for blinking.</p>
       <div class="editor-tools" role="group" aria-label="Framing editor tool"><button type="button" class="selected" data-tool="frame">Frame</button><button type="button" data-tool="left">Left eye</button><button type="button" data-tool="right">Right eye</button><button type="button" id="clear-eyes">No eye animation</button></div>
-      <canvas id="focus-canvas" aria-label="Draw the framing rectangle or tap to mark an eye"></canvas>
+      <canvas id="focus-canvas" role="img" aria-label="Draw the framing rectangle or tap to mark an eye"></canvas>
       <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner.</p>
       <div class="editor-actions"><button class="button secondary" value="cancel">Cancel</button><button type="button" class="button primary" id="save-focus">Use this framing ↗</button></div>
     </form>
