@@ -9,4 +9,7 @@
 .words-field::placeholder{color:#6f7a68}
 .words-field:focus{outline:2px solid var(--accent);outline-offset:2px;border-color:transparent}
 .word-count{font:9px var(--mono);color:var(--muted);letter-spacing:.5px}
+.keep-actions{display:grid;gap:8px}
+.keep-actions .button{justify-content:flex-start;gap:14px}
+.keep-actions .button span{margin-left:auto;color:var(--accent)}
 @media(max-width:640px){.words-field{font-size:13px}}

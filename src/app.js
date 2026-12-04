@@ -1,4 +1,4 @@
-import { clamp, smooth, framing, blinkAt, normalizeRect, samplePixels, validateSettings, sanitizeWords, collectGlyphs, GLYPH_LIMIT } from './core.js';
+import { clamp, smooth, framing, blinkAt, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, PROJECT_VERSION, GLYPH_LIMIT } from './core.js';
 import { createRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ const settings = validateSettings(stored);
 if (reducedMotion) Object.assign(settings, { motion: false, zoom: false, blink: false });
 
 let renderer;
-let source = null, scene = null, sourceVersion = 0;
+let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait';
 let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 / 640];
 let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty = true;
 let last = performance.now(), width = 1, height = 1;
@@ -82,7 +82,8 @@ function replay() {
   syncControls();
 }
 
-async function loadPhoto(url, name, demo = false) {
+async function loadPhoto(url, name, options = {}) {
+  const { demo = false, focus: savedFocus, eyes: savedEyes } = options;
   const version = ++sourceVersion;
   $('loading').classList.remove('hidden');
   $('loading').lastElementChild.textContent = 'Finding the details…';
@@ -99,19 +100,22 @@ async function loadPhoto(url, name, demo = false) {
     next.height = Math.max(1, Math.round(image.naturalHeight * ratio));
     next.getContext('2d').drawImage(image, 0, 0, next.width, next.height);
     source = next;
-    focus = demo ? [0.02, 0, 0.66, 0.66] : [0, 0, 1, 1];
-    eyes = demo ? [134 / 640, 208 / 640, 229 / 640, 207 / 640] : [-1, -1, -1, -1];
+    sourceName = name;
+    focus = (savedFocus && normalizeRect(savedFocus)) || (demo ? [0.02, 0, 0.66, 0.66] : [0, 0, 1, 1]);
+    eyes = Array.isArray(savedEyes) && savedEyes.length === 4 ? savedEyes : demo ? [134 / 640, 208 / 640, 229 / 640, 207 / 640] : [-1, -1, -1, -1];
     $('thumbnail').src = source.toDataURL('image/png');
     $('source-name').textContent = name;
     $('source-size').textContent = `${image.naturalWidth} × ${image.naturalHeight} · on-device`;
     rebuild();
     replay();
-    if (!demo) notify('Photo ready. Adjust framing to choose the close-up and mark the eyes.');
+    if (!demo && !savedFocus) notify('Photo ready. Adjust framing to choose the close-up and mark the eyes.');
+    return true;
   } catch (error) {
     if (version === sourceVersion) {
       notify(error.message || 'This photo could not be opened.');
       if (!source) $('loading').lastElementChild.textContent = 'Choose a photo using the Source control.';
     }
+    return false;
   } finally {
     if (version === sourceVersion && source) $('loading').classList.add('hidden');
   }
@@ -173,6 +177,15 @@ function move(event) {
 
 function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
 
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 async function exportImage() {
   if (!scene || exportBusy || contextLost) return;
   exportBusy = true;
@@ -181,15 +194,43 @@ async function exportImage() {
     draw();
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Image export failed. Try again.');
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `veyloglyph-${settings.theme}-${Date.now()}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    download(blob, `veyloglyph-${settings.theme}-${Date.now()}.png`);
     notify('Canvas exported as PNG. Interface not included.');
   } catch (error) { notify(error.message); }
   finally { exportBusy = false; $('export').disabled = false; }
+}
+
+function saveProject() {
+  if (!source) return;
+  try {
+    const project = {
+      app: 'veyloglyph',
+      version: PROJECT_VERSION,
+      name: sourceName,
+      image: source.toDataURL('image/png'),
+      focus,
+      eyes,
+      settings,
+    };
+    download(new Blob([JSON.stringify(project)], { type: 'application/json' }), `veyloglyph-project-${Date.now()}.json`);
+    notify('Project saved with its photo, framing, words, and settings.');
+  } catch { notify('This project could not be saved.'); }
+}
+
+async function openProject(file) {
+  if (!file) return;
+  if (file.size > 30 * 1024 * 1024) { notify('Choose a project smaller than 30 MB.'); return; }
+  try {
+    const project = validateProject(JSON.parse(await file.text()));
+    if (!project) throw new Error('This file is not a Veyloglyph project.');
+    Object.assign(settings, project.settings);
+    persist();
+    syncControls();
+    const loaded = await loadPhoto(project.image, project.name, { focus: project.focus, eyes: project.eyes });
+    if (loaded) notify('Project opened. The photo, framing, words, and settings are restored.');
+  } catch (error) {
+    notify(error.message || 'This project could not be opened.');
+  }
 }
 
 async function fullscreen() {
@@ -287,7 +328,7 @@ $('upload').addEventListener('change', event => { chooseFile(event.target.files[
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
-$('demo').addEventListener('click', () => loadPhoto('./assets/portrait.png', 'The first portrait', true));
+$('demo').addEventListener('click', () => loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }));
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
     settings[name] = Number($(name).value); syncControls(); persist(); dirty = true;
@@ -312,6 +353,12 @@ $('words').addEventListener('input', () => {
   $('word-count').textContent = `${collectGlyphs(settings.words).length} / ${GLYPH_LIMIT}`;
   persist();
   dirty = true;
+});
+$('save-project').addEventListener('click', saveProject);
+$('open-project').addEventListener('click', () => $('project-file').click());
+$('project-file').addEventListener('change', event => {
+  openProject(event.target.files[0]);
+  event.target.value = '';
 });
 document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
   settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
@@ -365,7 +412,7 @@ try {
   syncControls();
   new ResizeObserver(resize).observe(stage);
   resize();
-  await loadPhoto('./assets/portrait.png', 'The first portrait', true);
+  await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
   requestAnimationFrame(tick);
 } catch (error) {
   console.error(error);
