@@ -301,6 +301,7 @@ class CanvasRenderer {
     this.ctx = canvas.getContext('2d', { alpha: transparent });
     this.mode = 'CANVAS 2D';
     this.transparent = !!transparent;
+    this.maxGlyphs = SPELL_LIMIT;
   }
   setTransparent(value) {
     this.transparent = !!value;
