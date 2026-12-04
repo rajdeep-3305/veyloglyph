@@ -22,6 +22,7 @@ export const DEFAULTS = {
 export const PROJECT_VERSION = 1;
 export const WORD_LIMIT = 120;
 export const GLYPH_LIMIT = 28;
+export const SPELL_LIMIT = 100;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const smooth = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
@@ -122,7 +123,7 @@ export function validateSettings(values = {}) {
   }
   out.density = Math.round(out.density / 20) * 20;
   out.words = sanitizeWords(values.words);
-  if (values.ramp === 'words' && collectGlyphs(out.words).length >= 2) out.ramp = 'words';
+  if ((values.ramp === 'words' || values.ramp === 'spell') && collectGlyphs(out.words).length >= 2) out.ramp = values.ramp;
   else if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
   if (Object.hasOwn(THEMES, values.theme)) out.theme = values.theme;
   for (const key of ['zoom', 'motion', 'blink', 'interaction']) {

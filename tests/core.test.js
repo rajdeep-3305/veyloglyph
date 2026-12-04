@@ -109,6 +109,8 @@ test('word ramp settings require at least two distinct characters', () => {
   assert.equal(validateSettings({ ramp: 'words', words: 'a a' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words' }).ramp, 'classic');
   assert.equal(validateSettings({ ramp: 'words', words: 'ab' }).ramp, 'words');
+  assert.equal(validateSettings({ ramp: 'spell', words: 'ab' }).ramp, 'spell');
+  assert.equal(validateSettings({ ramp: 'spell', words: 'a' }).ramp, 'classic');
 });
 
 test('loop blink rests at both endpoints and stays bounded', () => {
@@ -129,6 +131,12 @@ test('project files round-trip and reject malformed or oversized data', () => {
   assert.deepEqual(project.eyes, [0.4, 0.5, -1, 1]);
   assert.equal(project.settings.ramp, 'words');
   assert.equal(project.settings.density, 360);
+  const spellProject = validateProject({
+    app: 'veyloglyph', version: PROJECT_VERSION, name: 'Spell', image,
+    focus: [0, 0, 1, 1], settings: { ramp: 'spell', words: 'Stay curious' },
+  });
+  assert.equal(spellProject.settings.ramp, 'spell');
+  assert.equal(spellProject.settings.words, 'Stay curious');
   assert.equal(validateProject(null), null);
   assert.equal(validateProject({ app: 'other', version: 1, image, focus: [0, 0, 1, 1] }), null);
   assert.equal(validateProject({ app: 'veyloglyph', version: 2, image, focus: [0, 0, 1, 1] }), null);
