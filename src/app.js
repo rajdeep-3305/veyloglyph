@@ -169,9 +169,93 @@ async function loadPhoto(url, name, options = {}) {
   }
 }
 
+function stopWebcam() {
+  webcamRequest++;
+  if (!webcamState) return;
+  cancelAnimationFrame(webcamState.rafId);
+  webcamState.stream.getTracks().forEach(t => t.stop());
+  webcamState.video.srcObject = null;
+  webcamState = null;
+  $('webcam').textContent = 'Use camera';
+  $('webcam').classList.remove('active');
+  if (sourceName === 'Live camera') {
+    $('source-size').textContent = $('source-size').textContent.replace(/· live$/, '· paused frame');
+  }
+}
+
+async function startWebcam() {
+  if (false) { notify('Finish recording before using the camera.'); return; }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    notify('Camera access is not available in this browser.');
+    return;
+  }
+  stopWebcam();
+  const requestId = webcamRequest;
+  const version = ++sourceVersion;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+    if (requestId !== webcamRequest || version !== sourceVersion) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    const video = document.createElement('video');
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    video.play().catch(() => {});
+    const camCanvas = document.createElement('canvas');
+    let lastCapture = 0, initialized = false;
+    const captureLoop = (ts) => {
+      if (!webcamState || webcamState.stream !== stream) return;
+      webcamState.rafId = requestAnimationFrame(captureLoop);
+      if (video.readyState < 2 || ts - lastCapture < 100) return;
+      lastCapture = ts;
+      const ratio = Math.min(1, 1024 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+      const w = Math.max(1, Math.round((video.videoWidth || 1) * ratio));
+      const h = Math.max(1, Math.round((video.videoHeight || 1) * ratio));
+      if (camCanvas.width !== w || camCanvas.height !== h) { camCanvas.width = w; camCanvas.height = h; }
+      const ctx = camCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.save();
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.restore();
+      if (!initialized) {
+        initialized = true;
+        clearTimeout(rebuildTimer);
+        source = camCanvas;
+        sourceName = 'Live camera';
+        focus = [0, 0, 1, 1];
+        eyes = [-1, -1, -1, -1];
+        $('thumbnail').src = camCanvas.toDataURL('image/png');
+        $('source-name').textContent = sourceName;
+        $('source-size').textContent = `${video.videoWidth} × ${video.videoHeight} · live`;
+        rebuild();
+        replay();
+        $('webcam').textContent = 'Stop camera';
+        $('webcam').classList.add('active');
+        notify('Camera live. The portrait updates as you move.');
+      } else {
+        rebuild();
+      }
+    };
+    webcamState = { stream, video, rafId: null };
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+      if (webcamState?.stream === stream) { stopWebcam(); notify('The camera stopped.'); }
+    });
+    webcamState.rafId = requestAnimationFrame(captureLoop);
+  } catch (err) {
+    if (requestId !== webcamRequest || version !== sourceVersion) return;
+    const isPermission = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError';
+    notify(isPermission ? 'Camera permission denied. Allow it in your browser settings.' : 'Camera could not start.');
+  }
+}
+
 function chooseFile(file) {
   if (!file) return;
-  
+  stopWebcam();
   if (false) { notify('Finish recording before changing the photo.'); return; }
   const validType = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)
     || (!file.type && /\.(jpe?g|png|webp|avif)$/i.test(file.name));
@@ -367,11 +451,12 @@ $('save-focus').addEventListener('click', () => {
   notify('Framing updated. The whole head stays inside the canvas.');
 });
 
+$('webcam').addEventListener('click', () => { if (webcamState) stopWebcam(); else startWebcam(); });
 $('upload').addEventListener('change', event => { chooseFile(event.target.files[0]); event.target.value = ''; });
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
-$('demo').addEventListener('click', () => { if (!recording) {  loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
+$('demo').addEventListener('click', () => { if (!recording) { stopWebcam(); loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
     settings[name] = Number($(name).value); syncControls(); persist(); dirty = true;
