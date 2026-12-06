@@ -1,0 +1,238 @@
+import { clamp, smooth, framing, blinkAt, loopBlink, normalizeRect, samplePixels, validateSettings, validateProject, sanitizeWords, collectGlyphs, encodeLook, decodeLook, PROJECT_VERSION, WORD_LIMIT, GLYPH_LIMIT, SPELL_LIMIT } from './core.js';
+import { createRenderer, countUsableGlyphs, resetGlyphCache } from './renderer.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('portrait'), stage = $('stage');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let stored = {};
+try {
+  // Preserve preferences saved before the project was renamed.
+  stored = JSON.parse(localStorage.getItem('veyloglyph.settings') ?? localStorage.getItem('afterimage.settings') ?? '{}');
+} catch {}
+const settings = validateSettings(stored);
+let lookFromLink = false;
+try {
+  const look = decodeLook(new URLSearchParams(location.hash.slice(1)).get('look'));
+  if (look) { Object.assign(settings, look); lookFromLink = true; }
+} catch {}
+if (reducedMotion) Object.assign(settings, { motion: false, zoom: false, blink: false });
+
+const FRAME_SIZES = {
+  square: [1600, 1600],
+  portrait: [1600, 2000],
+  story: [1080, 1920],
+  wide: [1920, 1080],
+};
+const exportPrefs = { frame: 'stage', loop: 6, transparent: false };
+try {
+  const saved = JSON.parse(localStorage.getItem('veyloglyph.export') || '{}');
+  if (saved.frame === 'stage' || Object.hasOwn(FRAME_SIZES, saved.frame)) exportPrefs.frame = saved.frame;
+  if ([3, 6, 10].includes(saved.loop)) exportPrefs.loop = saved.loop;
+  if (typeof saved.transparent === 'boolean') exportPrefs.transparent = saved.transparent;
+} catch {}
+
+let renderer;
+let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait';
+let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 / 640];
+let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty = true;
+let last = performance.now(), width = 1, height = 1;
+let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
+let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer;
+let draftFocus, draftEyes, tool = 'frame', drawing = false, dragStart;
+let contextLost = false, exportBusy = false, recording = null;
+let webcamState = null, webcamRequest = 0;
+let preferredWordRamp = settings.ramp === 'spell' ? 'spell' : 'words';
+
+function notify(message) {
+  $('toast').textContent = message;
+  $('toast').classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4200);
+}
+
+function persist() {
+  try { localStorage.setItem('veyloglyph.settings', JSON.stringify(settings)); } catch {}
+}
+
+function persistExport() {
+  try { localStorage.setItem('veyloglyph.export', JSON.stringify(exportPrefs)); } catch {}
+}
+
+function updateWordCount() {
+  const spell = settings.ramp === 'spell';
+  const limit = spell ? SPELL_LIMIT : GLYPH_LIMIT;
+  const count = spell ? Math.min(SPELL_LIMIT, Array.from(settings.words).length) : collectGlyphs(settings.words).length;
+  $('words').maxLength = spell ? SPELL_LIMIT : WORD_LIMIT;
+  $('word-count').textContent = `${count} / ${limit}`;
+  $('word-count').title = spell ? 'Characters in the phrase / maximum' : 'Distinct characters used / maximum';
+}
+
+function syncExportControls() {
+  $('export-size').value = exportPrefs.frame;
+  $('loop-length').value = String(exportPrefs.loop);
+  $('transparent').checked = exportPrefs.transparent;
+  if (!recording) $('record-label').textContent = `Record ${exportPrefs.loop}s loop`;
+  $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
+}
+
+function syncControls() {
+  for (const name of ['density', 'exposure', 'contrast']) {
+    $(name).value = settings[name];
+    $(`${name}-value`).textContent = name === 'density' ? settings[name] : settings[name].toFixed(2);
+  }
+  $('ramp').value = settings.ramp;
+  $('words').value = settings.words;
+  updateWordCount();
+  for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).checked = settings[name];
+  document.querySelectorAll('[data-theme]').forEach(button => {
+    const active = button.dataset.theme === settings.theme;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('theme-name').textContent = settings.theme[0].toUpperCase() + settings.theme.slice(1);
+  $('pause').textContent = paused ? 'Play' : 'Pause';
+  $('pause').setAttribute('aria-pressed', String(paused));
+}
+
+function resize() {
+  const rect = stage.getBoundingClientRect();
+  width = Math.max(1, rect.width);
+  height = Math.max(1, rect.height);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  dirty = true;
+}
+
+function rebuild() {
+  if (!source || !renderer) return;
+  if (source.width < 1 || source.height < 1) return;
+  const ctx = source.getContext('2d', { willReadFrequently: true });
+  scene = samplePixels(ctx.getImageData(0, 0, source.width, source.height).data, source.width, source.height, settings.density);
+  renderer.setScene(scene);
+  $('cell-count').textContent = `${scene.count.toLocaleString()} CHARACTERS`;
+  dirty = true;
+}
+
+function replay() {
+  time = reducedMotion ? 10 : 0;
+  intro = !reducedMotion;
+  paused = false;
+  ripple = [-1000, -1000, 2];
+  pointer = [-1000, -1000, 0];
+  last = performance.now();
+  dirty = true;
+  syncControls();
+}
+
+function state() {
+  const progress = settings.zoom ? smooth((time - 4.7) / 4.0) : 0;
+  const camera = framing(width, height, scene.width, scene.height, focus, progress);
+  const loopPhase = recording ? recording.progress * Math.PI * 2 : null;
+  if (settings.motion && time > 4) {
+    const sway = Math.max(width, height) / 1000;
+    camera.x += (loopPhase === null ? Math.sin(time * 0.29) : Math.sin(loopPhase)) * 0.7 * sway;
+    camera.y += (loopPhase === null ? Math.sin(time * 0.8) : Math.sin(loopPhase * 2)) * 0.45 * sway;
+  }
+  const eyePixels = eyes.map((v, i) => v < 0 ? -100 : v * (i % 2 ? scene.height : scene.width));
+  const clickAge = time - rippleStart;
+  return {
+    settings, time, intro, camera, focus, width, height,
+    eyes: eyePixels, blink: recording ? loopBlink(recording.progress) : settings.blink && time > 4 ? blinkAt(time) : 0,
+    phase: loopPhase === null ? -1 : loopPhase,
+    pointer: settings.interaction && !recording ? pointer : [-1000, -1000, 0],
+    ripple: settings.interaction && !recording && clickAge >= 0 && clickAge < 1 ? [ripple[0], ripple[1], clickAge] : [-1000, -1000, 2],
+  };
+}
+
+function frameState(w, h, at, loopProgress = null, intro = false) {
+  const progress = settings.zoom ? smooth((at - 4.7) / 4.0) : 0;
+  const camera = framing(w, h, scene.width, scene.height, focus, progress);
+  const loopPhase = loopProgress === null ? null : loopProgress * Math.PI * 2;
+  if (settings.motion && at > 4) {
+    const sway = Math.max(w, h) / 1000;
+    camera.x += (loopPhase === null ? Math.sin(at * 0.29) : Math.sin(loopPhase)) * 0.7 * sway;
+    camera.y += (loopPhase === null ? Math.sin(at * 0.8) : Math.sin(loopPhase * 2)) * 0.45 * sway;
+  }
+  return {
+    settings, time: at, intro, camera, focus, width: w, height: h,
+    eyes: eyes.map((v, i) => v < 0 ? -100 : v * (i % 2 ? scene.height : scene.width)),
+    blink: loopProgress === null ? (settings.blink && at > 4 ? blinkAt(at) : 0) : loopBlink(loopProgress),
+    phase: loopPhase,
+    pointer: [-1000, -1000, 0],
+    ripple: [-1000, -1000, 2],
+  };
+}
+
+function draw() {
+  if (!scene || !renderer || contextLost) return;
+  renderer.render(state());
+  $('phase').textContent = time < 3.7 && intro ? '01 / Becoming' : settings.zoom && time < 8.7 ? '02 / Finding focus' : '03 / A quiet presence';
+  dirty = false;
+}
+
+function tick(now) {
+  const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
+  last = now;
+  if (false) {
+    const progress = Math.min(1, (now - recording.started) / recording.duration);
+    recording.progress = progress;
+    recording.renderer.render(frameState(recording.canvas.width, recording.canvas.height, 10 + progress * recording.duration / 1000, progress));
+    $('rec-time').textContent = `${(Math.max(0, recording.duration * (1 - progress)) / 1000).toFixed(1)}s`;
+    if (progress >= 1) 
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (!paused && !contextLost && !document.hidden && source) time += dt;
+  const live = !paused && (time < 9 || settings.motion || settings.blink || settings.interaction && pointer[2] > 0 || time - rippleStart < 1);
+  if (dirty || live) draw();
+  requestAnimationFrame(tick);
+}
+
+function point(event) {
+  const rect = canvas.getBoundingClientRect();
+  return [event.clientX - rect.left, event.clientY - rect.top];
+}
+
+function resetStageIdle() {
+  stage.classList.remove('stage-idle');
+  clearTimeout(stageIdleTimer);
+  if (source) stageIdleTimer = setTimeout(() => { if (!paused) stage.classList.add('stage-idle'); }, 2500);
+}
+
+function move(event) {
+  pointer = [...point(event), 1];
+  dirty = true;
+  resetStageIdle();
+}
+
+function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
+
+try {
+  renderer = createRenderer(canvas, new URLSearchParams(location.search).has('canvas'));
+  $('render-mode').textContent = renderer.mode;
+  if (renderer.mode === 'CANVAS 2D') {
+    $('blink').disabled = true;
+    $('blink').closest('label').title = 'Eye deformation requires WebGL 2.';
+  }
+  
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  await Promise.resolve();
+  if (lookFromLink) notify('Look applied from the link. Add your own photo to make it yours.');
+  resetStageIdle();
+  requestAnimationFrame(tick);
+  document.fonts?.ready.then(() => {
+    resetGlyphCache();
+    renderer?.refreshFonts?.();
+    dirty = true;
+  });
+} catch (error) {
+  console.error(error);
+  $('loading').lastElementChild.textContent = 'Graphics could not start. Reload with ?canvas=1 for the compatibility renderer.';
+  notify('Graphics initialization failed. Try the Canvas compatibility mode.');
+}
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
