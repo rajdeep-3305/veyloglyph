@@ -88,6 +88,11 @@ function sliderValueText(name, value) {
   return `${value.toFixed(2)} contrast, ${mood}`;
 }
 
+function syncWordBox() {
+  const show = settings.ramp === 'words' || settings.ramp === 'spell';
+  $('words-box').hidden = !show;
+}
+
 function syncControls() {
   for (const name of ['density', 'exposure', 'contrast']) {
     $(name).value = settings[name];
@@ -96,6 +101,7 @@ function syncControls() {
   }
   $('ramp').value = settings.ramp;
   $('words').value = settings.words;
+  syncWordBox();
   updateWordCount();
   for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).checked = settings[name];
   document.querySelectorAll('[data-theme]').forEach(button => {
@@ -768,12 +774,7 @@ for (const name of ['density', 'exposure', 'contrast']) {
 }
 $('ramp').addEventListener('change', () => {
   const next = $('ramp').value;
-  if ((next === 'words' || next === 'spell') && collectGlyphs(settings.words).length < 2) {
-    $('ramp').value = settings.ramp;
-    notify('Type at least two different characters in Words first.');
-    return;
-  }
-  if ((next === 'words' || next === 'spell') && countUsableGlyphs(settings.words) < 2) {
+  if ((next === 'words' || next === 'spell') && countUsableGlyphs(settings.words) < 2 && collectGlyphs(settings.words).length >= 2) {
     notify('Wide characters are skipped; add two single-width characters to render words.');
   }
   if (next === 'words' || next === 'spell') preferredWordRamp = next;
@@ -790,7 +791,12 @@ $('ramp').addEventListener('change', () => {
     rebuild();
     notify('Detail lowered so the phrase stays legible.');
   }
+  syncWordBox();
   updateWordCount();
+  if ((next === 'words' || next === 'spell') && collectGlyphs(settings.words).length < 2) {
+    $('words').focus();
+    notify('Type at least two different characters in Your words.');
+  }
   persist();
   dirty = true;
 });
@@ -799,8 +805,11 @@ $('words').addEventListener('input', () => {
   const raw = sanitizeWords($('words').value);
   settings.words = preferredWordRamp === 'spell' ? Array.from(raw).slice(0, SPELL_LIMIT).join('') : raw;
   if ($('words').value !== settings.words) $('words').value = settings.words;
-  settings.ramp = collectGlyphs(settings.words).length >= 2 ? preferredWordRamp : 'classic';
+  if (settings.ramp === 'words' || settings.ramp === 'spell' || collectGlyphs(settings.words).length >= 2) {
+    settings.ramp = preferredWordRamp;
+  }
   $('ramp').value = settings.ramp;
+  syncWordBox();
   updateWordCount();
   persist();
   dirty = true;

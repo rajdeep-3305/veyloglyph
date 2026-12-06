@@ -115,7 +115,7 @@
       </section>
 
       <section class="control-section">
-        <div class="section-heading"><h2>Character</h2></div>
+        <div class="section-heading"><h2>Style</h2></div>
         <label class="range-label" for="density">Detail <output id="density-value">260</output></label>
         <input id="density" type="range" min="60" max="360" step="20" value="260">
         <div class="range-ends"><span>Expressive</span><span>Photographic</span></div>
@@ -136,6 +136,15 @@
           <option value="spell">Spell · your words in order</option>
         </select>
 
+        <div class="words-box" id="words-box" hidden>
+          <div class="words-header">
+            <label for="words">Your words</label>
+            <span class="word-count" id="word-count" title="Distinct characters used / maximum">0 / 28</span>
+          </div>
+          <textarea id="words" class="words-field" rows="3" maxlength="120" autocomplete="off" placeholder="A name, a line, a promise…"></textarea>
+          <p class="hint">Turns text into an ink-weighted alphabet or spells it across the grid. Single-width characters render best.</p>
+        </div>
+
         <span class="range-label">Palette</span>
         <div class="swatches" role="group" aria-label="Color palette">
           <button class="swatch selected" data-theme="silver" aria-label="Silver" aria-pressed="true"></button>
@@ -145,77 +154,86 @@
           <button class="swatch color-swatch" data-theme="original" aria-label="Original photo colors" aria-pressed="false"></button>
           <span id="theme-name">Silver</span>
         </div>
+
+        <details class="disclosure sub-disclosure" id="presence-disclosure">
+          <summary class="disclosure-summary">
+            <span>Presence &amp; motion</span>
+            <svg class="icon disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+          </summary>
+          <div class="disclosure-body motion-section">
+            <label class="toggle"><span>Slow camera</span><input type="checkbox" id="zoom" checked><span class="switch"></span></label>
+            <label class="toggle"><span>Organic drift</span><input type="checkbox" id="motion" checked><span class="switch"></span></label>
+            <label class="toggle"><span>Natural blinking</span><input type="checkbox" id="blink" checked><span class="switch"></span></label>
+            <label class="toggle"><span>Respond to touch</span><input type="checkbox" id="interaction" checked><span class="switch"></span></label>
+            <div class="transport">
+              <button class="button secondary" id="pause" aria-pressed="false">Pause</button>
+              <button class="button secondary" id="replay">
+                <span>Replay</span>
+                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
+              </button>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="control-section">
-        <div class="section-heading">
-          <h2>Words</h2>
-          <span class="word-count" id="word-count" title="Distinct characters used / maximum">0 / 28</span>
-        </div>
-        <label class="visually-hidden" for="words">Words that become the portrait</label>
-        <textarea id="words" class="words-field" rows="3" maxlength="120" autocomplete="off" placeholder="A name, a line, a promise…"></textarea>
-        <p class="hint">Turns text into an ink-weighted alphabet or spells it across the grid. Single-width characters render best.</p>
-      </section>
+        <details class="disclosure" id="export-disclosure">
+          <summary class="disclosure-summary section-disclosure-summary">
+            <h2 class="section-title">Export</h2>
+            <svg class="icon disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+          </summary>
+          <div class="disclosure-body">
+            <div class="export-png-group">
+              <div class="export-options">
+                <label for="export-size">Frame</label>
+                <select id="export-size">
+                  <option value="stage">Stage · current shape</option>
+                  <option value="square">Square · 1:1</option>
+                  <option value="portrait">Portrait · 4:5</option>
+                  <option value="story">Story · 9:16</option>
+                  <option value="wide">Wide · 16:9</option>
+                </select>
+              </div>
+              <label class="toggle"><span>Transparent PNG</span><input type="checkbox" id="transparent"><span class="switch"></span></label>
+            </div>
 
-      <section class="control-section motion-section">
-        <div class="section-heading"><h2>Presence</h2></div>
-        <label class="toggle"><span>Slow camera</span><input type="checkbox" id="zoom" checked><span class="switch"></span></label>
-        <label class="toggle"><span>Organic drift</span><input type="checkbox" id="motion" checked><span class="switch"></span></label>
-        <label class="toggle"><span>Natural blinking</span><input type="checkbox" id="blink" checked><span class="switch"></span></label>
-        <label class="toggle"><span>Respond to touch</span><input type="checkbox" id="interaction" checked><span class="switch"></span></label>
-        <div class="transport">
-          <button class="button secondary" id="pause" aria-pressed="false">Pause</button>
-          <button class="button secondary" id="replay">
-            <span>Replay</span>
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
-          </button>
-        </div>
-      </section>
+            <div class="export-sub-group">
+              <div class="export-options">
+                <label for="loop-length">Loop</label>
+                <select id="loop-length">
+                  <option value="3">3 seconds</option>
+                  <option value="6" selected>6 seconds</option>
+                  <option value="10">10 seconds</option>
+                </select>
+              </div>
+              <div class="keep-actions">
+                <button class="button secondary" id="record">
+                  <span id="record-label">Record 6s loop</span>
+                  <svg class="icon record-icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="record-shape-dot" cx="8" cy="8" r="4.5" fill="currentColor" stroke="none"/><rect class="record-shape-stop" x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+                </button>
+              </div>
+            </div>
 
-      <section class="control-section">
-        <div class="section-heading"><h2>Keep &amp; Export</h2></div>
-        <div class="keep-actions">
-          <button class="button secondary" id="save-project">
-            <span>Save project</span>
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>
-          </button>
-          <button class="button secondary" id="open-project">
-            <span>Open project</span>
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10"/></svg>
-          </button>
-          <button class="button secondary" id="copy-look">
-            <span>Copy look link</span>
-            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M5 7.5 3.8 8.7a2.5 2.5 0 0 0 3.5 3.5L8.5 11M11 8.5l1.2-1.2a2.5 2.5 0 0 0-3.5-3.5L7.5 5"/></svg>
-          </button>
-          <input type="file" id="project-file" accept="application/json,.json" hidden>
-        </div>
-
-        <div class="export-options">
-          <label for="export-size">Frame</label>
-          <select id="export-size">
-            <option value="stage">Stage · current shape</option>
-            <option value="square">Square · 1:1</option>
-            <option value="portrait">Portrait · 4:5</option>
-            <option value="story">Story · 9:16</option>
-            <option value="wide">Wide · 16:9</option>
-          </select>
-          <label for="loop-length">Loop</label>
-          <select id="loop-length">
-            <option value="3">3 seconds</option>
-            <option value="6" selected>6 seconds</option>
-            <option value="10">10 seconds</option>
-          </select>
-        </div>
-
-        <label class="toggle"><span>Transparent PNG</span><input type="checkbox" id="transparent"><span class="switch"></span></label>
-
-        <div class="keep-actions">
-          <button class="button secondary" id="record">
-            <span id="record-label">Record 6s loop</span>
-            <svg class="icon record-icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="record-shape-dot" cx="8" cy="8" r="4.5" fill="currentColor" stroke="none"/><rect class="record-shape-stop" x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
-          </button>
-        </div>
-        <p class="hint">Projects store photo, framing, and settings in one file. Look links carry style only.</p>
+            <div class="export-sub-group">
+              <div class="keep-actions">
+                <button class="button secondary" id="save-project">
+                  <span>Save project</span>
+                  <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>
+                </button>
+                <button class="button secondary" id="open-project">
+                  <span>Open project</span>
+                  <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10"/></svg>
+                </button>
+                <button class="button secondary" id="copy-look">
+                  <span>Copy look link</span>
+                  <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M5 7.5 3.8 8.7a2.5 2.5 0 0 0 3.5 3.5L8.5 11M11 8.5l1.2-1.2a2.5 2.5 0 0 0-3.5-3.5L7.5 5"/></svg>
+                </button>
+                <input type="file" id="project-file" accept="application/json,.json" hidden>
+              </div>
+              <p class="hint">Projects store photo, framing, and settings in one file. Look links carry style only.</p>
+            </div>
+          </div>
+        </details>
       </section>
 
       <footer class="panel-footer">
