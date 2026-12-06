@@ -75,9 +75,23 @@ function syncExportControls() {
   $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
 }
 
+function sliderValueText(name, value) {
+  if (name === 'density') {
+    const mood = value <= 120 ? 'expressive' : value >= 260 ? 'photographic' : 'balanced';
+    return `${value} columns, ${mood}`;
+  }
+  if (name === 'exposure') {
+    const mood = value < 0.9 ? 'dim' : value > 1.3 ? 'bright' : 'balanced';
+    return `${value.toFixed(2)} light, ${mood}`;
+  }
+  const mood = value < 0.9 ? 'soft' : value > 1.25 ? 'high' : 'balanced';
+  return `${value.toFixed(2)} contrast, ${mood}`;
+}
+
 function syncControls() {
   for (const name of ['density', 'exposure', 'contrast']) {
     $(name).value = settings[name];
+    $(name).setAttribute('aria-valuetext', sliderValueText(name, settings[name]));
     $(`${name}-value`).textContent = name === 'density' ? settings[name] : settings[name].toFixed(2);
   }
   $('ramp').value = settings.ramp;
@@ -611,6 +625,20 @@ function drawEditor() {
   }
 }
 
+function updateEditorReadout() {
+  const pct = v => `${Math.round(v * 100)}%`;
+  if (tool === 'frame') {
+    const [x1, y1, x2, y2] = draftFocus;
+    $('editor-readout').textContent = `Frame: ${pct(x1)} left, ${pct(y1)} top, ${pct(x2 - x1)} wide, ${pct(y2 - y1)} tall`;
+    return;
+  }
+  const offset = tool === 'left' ? 0 : 2;
+  const label = tool === 'left' ? 'Left eye' : 'Right eye';
+  $('editor-readout').textContent = draftEyes[offset] < 0
+    ? `${label}: not marked`
+    : `${label}: ${pct(draftEyes[offset])} across, ${pct(draftEyes[offset + 1])} down`;
+}
+
 function setTool(value) {
   tool = value;
   document.querySelectorAll('[data-tool]').forEach(button => {
@@ -619,8 +647,46 @@ function setTool(value) {
     button.setAttribute('aria-pressed', String(active));
   });
   $('editor-instruction').textContent = value === 'frame'
-    ? 'Drag from one corner of the head to the opposite corner.'
-    : `Tap the center of the ${value} eye as seen on screen.`;
+    ? 'Drag from one corner of the head to the opposite corner, or use arrow keys (Shift for larger steps).'
+    : `Tap the center of the ${value} eye as seen on screen, or nudge with arrow keys (Shift for larger steps).`;
+  updateEditorReadout();
+}
+
+function nudgeEditor(dx, dy, resize) {
+  if (tool === 'frame') {
+    let [x1, y1, x2, y2] = draftFocus;
+    const w = x2 - x1, h = y2 - y1;
+    if (resize) {
+      x2 = clamp(x2 + dx, Math.min(1, x1 + 0.08), 1);
+      y2 = clamp(y2 + dy, Math.min(1, y1 + 0.08), 1);
+    } else {
+      if (dx && w >= 0.99) {
+        if (dx > 0) x1 = clamp(x1 + dx, 0, 0.92);
+        else x2 = clamp(x2 + dx, 0.08, 1);
+      } else if (dx) {
+        x1 = clamp(x1 + dx, 0, 1 - w);
+        x2 = x1 + w;
+      }
+      if (dy && h >= 0.99) {
+        if (dy > 0) y1 = clamp(y1 + dy, 0, 0.92);
+        else y2 = clamp(y2 + dy, 0.08, 1);
+      } else if (dy) {
+        y1 = clamp(y1 + dy, 0, 1 - h);
+        y2 = y1 + h;
+      }
+    }
+    draftFocus = [x1, y1, x2, y2];
+  } else {
+    const offset = tool === 'left' ? 0 : 2;
+    let ex = draftEyes[offset], ey = draftEyes[offset + 1];
+    if (ex < 0) {
+      ex = (draftFocus[0] + draftFocus[2]) * 0.5;
+      ey = (draftFocus[1] + draftFocus[3]) * 0.5;
+    }
+    draftEyes.splice(offset, 2, clamp(ex + dx), clamp(ey + dy));
+  }
+  drawEditor();
+  updateEditorReadout();
 }
 
 function editorPoint(event) {
@@ -634,8 +700,16 @@ $('focus').addEventListener('click', () => {
   setTool('frame'); drawEditor(); $('focus-dialog').showModal();
 });
 document.querySelectorAll('[data-tool]').forEach(button => button.addEventListener('click', () => setTool(button.dataset.tool)));
-$('reset-focus').addEventListener('click', () => { draftFocus = [0, 0, 1, 1]; drawEditor(); });
-$('clear-eyes').addEventListener('click', () => { draftEyes = [-1, -1, -1, -1]; drawEditor(); });
+$('reset-focus').addEventListener('click', () => { draftFocus = [0, 0, 1, 1]; drawEditor(); updateEditorReadout(); });
+$('clear-eyes').addEventListener('click', () => { draftEyes = [-1, -1, -1, -1]; drawEditor(); updateEditorReadout(); });
+editorCanvas.addEventListener('keydown', event => {
+  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const dir = dirs[event.key];
+  if (!dir) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 0.05 : 0.01;
+  nudgeEditor(dir[0] * step, dir[1] * step, event.altKey);
+});
 editorCanvas.addEventListener('pointerdown', event => {
   const pos = editorPoint(event);
   if (tool === 'frame') {
@@ -644,6 +718,7 @@ editorCanvas.addEventListener('pointerdown', event => {
     const offset = tool === 'left' ? 0 : 2;
     draftEyes.splice(offset, 2, ...pos);
     drawEditor();
+    updateEditorReadout();
   }
 });
 editorCanvas.addEventListener('pointermove', event => {
@@ -651,6 +726,7 @@ editorCanvas.addEventListener('pointermove', event => {
   const pos = editorPoint(event);
   draftFocus = [Math.min(dragStart[0], pos[0]), Math.min(dragStart[1], pos[1]), Math.max(dragStart[0], pos[0]), Math.max(dragStart[1], pos[1])];
   drawEditor();
+  updateEditorReadout();
 });
 editorCanvas.addEventListener('pointerup', () => { drawing = false; });
 editorCanvas.addEventListener('pointercancel', () => { drawing = false; });

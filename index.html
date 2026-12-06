@@ -243,8 +243,9 @@
         <button type="button" id="reset-focus">Full photo</button>
         <button type="button" id="clear-eyes">No eye animation</button>
       </div>
-      <canvas id="focus-canvas" role="img" aria-label="Draw the framing rectangle or tap to mark an eye"></canvas>
-      <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner.</p>
+      <canvas id="focus-canvas" tabindex="0" role="img" aria-label="Framing preview. Drag or use arrow keys to adjust; Shift for larger steps." aria-describedby="editor-instruction editor-readout"></canvas>
+      <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner, or use arrow keys (Shift for larger steps).</p>
+      <p class="hint editor-readout" id="editor-readout" aria-live="polite"></p>
       <div class="editor-actions">
         <button class="button secondary" value="cancel">Cancel</button>
         <button type="button" class="button primary" id="save-focus">
