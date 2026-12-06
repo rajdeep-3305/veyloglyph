@@ -143,6 +143,7 @@
         <label class="range-label" for="density">Detail <output id="density-value">260</output></label>
         <input id="density" type="range" min="60" max="360" step="20" value="260">
         <div class="range-ends"><span>Expressive</span><span>Photographic</span></div>
+        <p class="hint inline-note" id="spell-detail-note" hidden>Detail tuned to 140 so Spell stays legible.</p>
 
         <label class="range-label" for="exposure">Light <output id="exposure-value">1.15</output></label>
         <input id="exposure" type="range" min="0.6" max="1.8" step="0.05" value="1.15">
@@ -165,8 +166,8 @@
             <label for="words">Your words</label>
             <span class="word-count" id="word-count" title="Distinct characters used / maximum">0 / 28</span>
           </div>
-          <textarea id="words" class="words-field" rows="3" maxlength="120" autocomplete="off" placeholder="A name, a line, a promise…"></textarea>
-          <p class="hint">Turns text into an ink-weighted alphabet or spells it across the grid. Single-width characters render best.</p>
+          <textarea id="words" class="words-field" rows="3" maxlength="120" autocomplete="off" aria-describedby="words-status" placeholder="A name, a line, a promise…"></textarea>
+          <p class="hint words-status" id="words-status" role="status" aria-live="polite">Turns text into an ink-weighted alphabet or spells it across the grid. Single-width characters render best.</p>
         </div>
 
         <span class="range-label">Palette</span>
@@ -302,13 +303,18 @@
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
-      <p>Draw a box around the complete head, including hair and chin. Optionally mark each eye for blinking.</p>
-      <div class="editor-tools" role="group" aria-label="Framing editor tool">
-        <button type="button" class="selected" data-tool="frame" aria-pressed="true">Frame</button>
-        <button type="button" data-tool="left" aria-pressed="false">Left eye</button>
-        <button type="button" data-tool="right" aria-pressed="false">Right eye</button>
-        <button type="button" id="reset-focus">Full photo</button>
-        <button type="button" id="clear-eyes">No eye animation</button>
+      <p id="focus-desc">Draw a box around the complete head, including hair and chin. Optionally mark each eye for blinking.</p>
+      <div class="editor-toolbar">
+        <div class="editor-tools" role="group" aria-label="Framing editor tool">
+          <button type="button" class="selected" data-tool="frame" aria-pressed="true">Frame</button>
+          <button type="button" data-tool="left" aria-pressed="false">Left eye</button>
+          <button type="button" data-tool="right" aria-pressed="false">Right eye</button>
+        </div>
+        <div class="editor-resets" role="group" aria-label="Framing resets">
+          <button type="button" class="editor-reset-btn" id="reset-focus">Full photo</button>
+          <button type="button" class="editor-reset-btn" id="clear-eyes">No eye animation</button>
+          <button type="button" class="text-button" id="undo-focus" hidden>Undo reset</button>
+        </div>
       </div>
       <canvas id="focus-canvas" tabindex="0" role="img" aria-label="Framing preview. Drag or use arrow keys to adjust; Shift for larger steps." aria-describedby="editor-instruction editor-readout"></canvas>
       <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner, or use arrow keys (Shift for larger steps).</p>

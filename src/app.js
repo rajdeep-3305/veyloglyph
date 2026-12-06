@@ -38,7 +38,7 @@ let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty
 let last = performance.now(), width = 1, height = 1;
 let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
 let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer, cueTimer, cueHideTimer;
-let draftFocus, draftEyes, tool = 'frame', drawing = false, dragStart;
+let draftFocus, draftEyes, resetUndo = null, tool = 'frame', drawing = false, dragStart;
 let contextLost = false, exportBusy = false, recording = null;
 let webcamState = null, webcamRequest = 0;
 let preferredWordRamp = settings.ramp === 'spell' ? 'spell' : 'words';
@@ -91,6 +91,22 @@ function sliderValueText(name, value) {
 function syncWordBox() {
   const show = settings.ramp === 'words' || settings.ramp === 'spell';
   $('words-box').hidden = !show;
+  const status = $('words-status');
+  const glyphs = collectGlyphs(settings.words);
+  const usable = glyphs.length >= 2 ? countUsableGlyphs(settings.words) : 0;
+  let msg = settings.ramp === 'spell'
+    ? 'Spells your phrase across cells in reading order. Single-width characters render best.'
+    : 'Turns text into an ink-weighted alphabet. Single-width characters render best.';
+  let warning = false;
+  if (show && glyphs.length < 2) {
+    msg = 'Type at least two distinct characters below. Rendering Classic until ready.';
+    warning = true;
+  } else if (show && usable < 2) {
+    msg = 'Wide characters are skipped; add two single-width characters to render words.';
+    warning = true;
+  }
+  status.textContent = msg;
+  status.classList.toggle('is-warning', warning);
 }
 
 function syncControls() {
@@ -170,7 +186,7 @@ async function loadPhoto(url, name, options = {}) {
     sourceName = name;
     focus = (savedFocus && normalizeRect(savedFocus)) || (demo ? [0.02, 0, 0.66, 0.66] : [0, 0, 1, 1]);
     eyes = Array.isArray(savedEyes) && savedEyes.length === 4 ? savedEyes : demo ? [134 / 640, 208 / 640, 229 / 640, 207 / 640] : [-1, -1, -1, -1];
-    $('thumbnail').src = source.toDataURL('image/png');
+      $('thumbnail').src = source.toDataURL('image/png');
     $('source-name').textContent = name;
     $('source-size').textContent = `${image.naturalWidth} × ${image.naturalHeight} · on-device`;
     rebuild();
@@ -259,7 +275,7 @@ async function startWebcam() {
         sourceName = 'Live camera';
         focus = [0, 0, 1, 1];
         eyes = [-1, -1, -1, -1];
-        $('thumbnail').src = camCanvas.toDataURL('image/png');
+              $('thumbnail').src = camCanvas.toDataURL('image/png');
         $('source-name').textContent = sourceName;
         $('source-size').textContent = `${video.videoWidth} × ${video.videoHeight} · live`;
         rebuild();
@@ -711,6 +727,7 @@ function updateEditorReadout() {
 }
 
 function setTool(value) {
+  if (renderer?.mode === 'CANVAS 2D' && value !== 'frame') value = 'frame';
   tool = value;
   document.querySelectorAll('[data-tool]').forEach(button => {
     const active = button.dataset.tool === value;
@@ -718,9 +735,14 @@ function setTool(value) {
     button.setAttribute('aria-pressed', String(active));
   });
   $('editor-instruction').textContent = value === 'frame'
-    ? 'Drag from one corner of the head to the opposite corner, or use arrow keys (Shift for larger steps).'
+    ? 'Drag from one corner of the head to the opposite corner, or use arrow keys (Shift for larger steps, Alt+Arrow to resize).'
     : `Tap the center of the ${value} eye as seen on screen, or nudge with arrow keys (Shift for larger steps).`;
   updateEditorReadout();
+}
+
+function saveResetUndo() {
+  resetUndo = { focus: [...draftFocus], eyes: [...draftEyes] };
+  $('undo-focus').hidden = false;
 }
 
 function nudgeEditor(dx, dy, resize) {
@@ -768,11 +790,28 @@ function editorPoint(event) {
 $('focus').addEventListener('click', () => {
   if (!source || recording) return;
   draftFocus = [...focus]; draftEyes = [...eyes];
+  resetUndo = null;
+  $('undo-focus').hidden = true;
+  const canvas2d = renderer?.mode === 'CANVAS 2D';
+  document.querySelectorAll('[data-tool="left"], [data-tool="right"]').forEach(b => { b.hidden = canvas2d; });
+  $('clear-eyes').hidden = canvas2d;
+  $('focus-desc').textContent = canvas2d
+    ? 'Draw a box around the complete head, including hair and chin.'
+    : 'Draw a box around the complete head, including hair and chin. Optionally mark each eye for blinking.';
   setTool('frame'); drawEditor(); $('focus-dialog').showModal();
 });
 document.querySelectorAll('[data-tool]').forEach(button => button.addEventListener('click', () => setTool(button.dataset.tool)));
-$('reset-focus').addEventListener('click', () => { draftFocus = [0, 0, 1, 1]; drawEditor(); updateEditorReadout(); });
-$('clear-eyes').addEventListener('click', () => { draftEyes = [-1, -1, -1, -1]; drawEditor(); updateEditorReadout(); });
+$('reset-focus').addEventListener('click', () => { saveResetUndo(); draftFocus = [0, 0, 1, 1]; drawEditor(); updateEditorReadout(); });
+$('clear-eyes').addEventListener('click', () => { saveResetUndo(); draftEyes = [-1, -1, -1, -1]; drawEditor(); updateEditorReadout(); });
+$('undo-focus').addEventListener('click', () => {
+  if (!resetUndo) return;
+  draftFocus = [...resetUndo.focus];
+  draftEyes = [...resetUndo.eyes];
+  resetUndo = null;
+  $('undo-focus').hidden = true;
+  drawEditor();
+  updateEditorReadout();
+});
 editorCanvas.addEventListener('keydown', event => {
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const dir = dirs[event.key];
@@ -818,15 +857,14 @@ document.querySelector('.source-card').addEventListener('keydown', event => {
 $('demo').addEventListener('click', () => { if (!recording) { stopWebcam(); loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
-    settings[name] = Number($(name).value); syncControls(); persist(); dirty = true;
+    settings[name] = Number($(name).value);
+    if (name === 'density') $('spell-detail-note').hidden = true;
+    syncControls(); persist(); dirty = true;
     if (name === 'density') { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 100); }
   });
 }
 $('ramp').addEventListener('change', () => {
   const next = $('ramp').value;
-  if ((next === 'words' || next === 'spell') && countUsableGlyphs(settings.words) < 2 && collectGlyphs(settings.words).length >= 2) {
-    notify('Wide characters are skipped; add two single-width characters to render words.');
-  }
   if (next === 'words' || next === 'spell') preferredWordRamp = next;
   settings.ramp = next;
   if (next === 'spell') {
@@ -836,16 +874,18 @@ $('ramp').addEventListener('change', () => {
   if (next === 'spell' && settings.density > 160) {
     settings.density = 140;
     $('density').value = settings.density;
+    $('density').setAttribute('aria-valuetext', sliderValueText('density', settings.density));
     $('density-value').textContent = settings.density;
+    $('spell-detail-note').hidden = false;
     clearTimeout(rebuildTimer);
     rebuild();
-    notify('Detail lowered so the phrase stays legible.');
+  } else {
+    $('spell-detail-note').hidden = true;
   }
   syncWordBox();
   updateWordCount();
   if ((next === 'words' || next === 'spell') && collectGlyphs(settings.words).length < 2) {
     $('words').focus();
-    notify('Type at least two different characters in Your words.');
   }
   persist();
   dirty = true;
@@ -889,7 +929,8 @@ document.querySelectorAll('[data-theme]').forEach(button => button.addEventListe
   settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
 }));
 for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventListener('change', () => {
-  settings[name] = $(name).checked; persist(); dirty = true;
+  settings[name] = $(name).checked;
+    persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
 if (!stage.requestFullscreen) $('fullscreen').hidden = true;
