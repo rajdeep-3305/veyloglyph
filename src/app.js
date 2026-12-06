@@ -184,7 +184,7 @@ function stopWebcam() {
 }
 
 async function startWebcam() {
-  if (false) { notify('Finish recording before using the camera.'); return; }
+  if (recording) { notify('Finish recording before using the camera.'); return; }
   if (!navigator.mediaDevices?.getUserMedia) {
     notify('Camera access is not available in this browser.');
     return;
@@ -256,7 +256,7 @@ async function startWebcam() {
 function chooseFile(file) {
   if (!file) return;
   stopWebcam();
-  if (false) { notify('Finish recording before changing the photo.'); return; }
+  if (recording) { notify('Finish recording before changing the photo.'); return; }
   const validType = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)
     || (!file.type && /\.(jpe?g|png|webp|avif)$/i.test(file.name));
   if (!validType) {
@@ -307,6 +307,22 @@ function frameState(w, h, at, loopProgress = null, intro = false) {
   };
 }
 
+function exportDimensions() {
+  if (exportPrefs.frame !== 'stage') return FRAME_SIZES[exportPrefs.frame];
+  const scale = Math.min(1, 2400 / Math.max(canvas.width, canvas.height));
+  return [Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale))];
+}
+
+function createExportSurface(w, h, transparent = false) {
+  const surface = document.createElement('canvas');
+  surface.width = w;
+  surface.height = h;
+  const target = createRenderer(surface, { forceCanvas: renderer.mode === 'CANVAS 2D', alpha: transparent });
+  target.setScene(scene);
+  target.setTransparent?.(transparent);
+  return { canvas: surface, renderer: target };
+}
+
 function draw() {
   if (!scene || !renderer || contextLost) return;
   renderer.render(state());
@@ -314,15 +330,21 @@ function draw() {
   dirty = false;
 }
 
+function finishRecording() {
+  if (!recording || recording.stopping) return;
+  recording.stopping = true;
+  recording.recorder.stop();
+}
+
 function tick(now) {
   const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
   last = now;
-  if (false) {
+  if (recording) {
     const progress = Math.min(1, (now - recording.started) / recording.duration);
     recording.progress = progress;
     recording.renderer.render(frameState(recording.canvas.width, recording.canvas.height, 10 + progress * recording.duration / 1000, progress));
     $('rec-time').textContent = `${(Math.max(0, recording.duration * (1 - progress)) / 1000).toFixed(1)}s`;
-    if (progress >= 1) 
+    if (progress >= 1) finishRecording();
     requestAnimationFrame(tick);
     return;
   }
@@ -350,6 +372,119 @@ function move(event) {
 }
 
 function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function exportImage() {
+  if (!scene || exportBusy || recording || contextLost) return;
+  exportBusy = true;
+  $('export').disabled = true;
+  try {
+    const [w, h] = exportDimensions();
+    const target = createExportSurface(w, h, exportPrefs.transparent);
+    let blob;
+    try {
+      target.renderer.render(frameState(w, h, time, null, intro));
+      blob = await new Promise(resolve => target.canvas.toBlob(resolve, 'image/png'));
+    } finally {
+      target.renderer.dispose?.();
+    }
+    if (!blob) throw new Error('Image export failed. Try again.');
+    download(blob, `veyloglyph-${exportPrefs.frame}-${settings.theme}-${Date.now()}.png`);
+    notify(exportPrefs.transparent
+      ? 'Transparent PNG exported. Interface not included.'
+      : 'Image exported as PNG. Interface not included.');
+  } catch (error) { notify(error.message); }
+  finally { exportBusy = false; $('export').disabled = false; }
+}
+
+const RECORDING_LOCK_IDS = [
+  'export', 'save-project', 'open-project', 'copy-look', 'export-size', 'loop-length',
+  'transparent', 'webcam', 'demo', 'focus', 'density', 'exposure', 'contrast', 'ramp',
+  'words', 'zoom', 'motion', 'blink', 'interaction', 'pause', 'replay', 'fullscreen',
+];
+
+function setRecordingUi(active) {
+  for (const id of RECORDING_LOCK_IDS) $(id).disabled = active;
+  if (!active && renderer?.mode === 'CANVAS 2D') $('blink').disabled = true;
+  document.querySelectorAll('[data-theme]').forEach(button => { button.disabled = active; });
+  $('record').classList.toggle('is-recording', active);
+  $('record-label').textContent = active ? 'Stop recording' : `Record ${exportPrefs.loop}s loop`;
+}
+
+async function recordLoop() {
+  if (recording) {
+    recording.aborted = 'cancelled';
+    finishRecording();
+    return;
+  }
+  if (!scene || exportBusy || contextLost) return;
+  if (!HTMLCanvasElement.prototype.captureStream || typeof MediaRecorder === 'undefined') {
+    notify('Video recording is not supported in this browser.');
+    return;
+  }
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+    .find(type => MediaRecorder.isTypeSupported?.(type));
+  if (!mime) { notify('This browser cannot record video.'); return; }
+  exportBusy = true;
+  setRecordingUi(true);
+  let stream = null;
+  let target = null;
+  try {
+    const [w, h] = exportDimensions();
+    target = createExportSurface(w, h);
+    target.renderer.render(frameState(w, h, 10, 0));
+    stream = target.canvas.captureStream(30);
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    const chunks = [];
+    recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+    const session = {
+      started: performance.now(), duration: exportPrefs.loop * 1000, progress: 0,
+      recorder, stream, canvas: target.canvas, renderer: target.renderer,
+      aborted: false, stopping: false,
+    };
+    const finished = new Promise((resolve, reject) => {
+      recorder.onstop = resolve;
+      recorder.onerror = event => reject(event.error || new Error('Recording failed.'));
+    });
+    recording = session;
+    recorder.start(200);
+    $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
+    stage.classList.add('recording');
+    $('rec-badge').hidden = false;
+    notify(`Recording a ${exportPrefs.loop}-second seamless loop. Keep this tab visible.`);
+    await finished;
+    if (session.aborted === 'cancelled') {
+      notify('Recording cancelled.');
+    } else if (session.aborted) {
+      notify('Recording stopped because the tab was hidden.');
+    } else {
+      const blob = new Blob(chunks, { type: mime.split(';')[0] });
+      if (!blob.size) throw new Error('The recording was empty. Try again.');
+      download(blob, `veyloglyph-loop-${exportPrefs.loop}s-${Date.now()}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+      notify('Loop exported. Its last frame meets its first.');
+    }
+  } catch (error) {
+    notify(error.message || 'Video recording failed.');
+  } finally {
+    stream?.getTracks().forEach(track => track.stop());
+    recording = null;
+    target?.renderer.dispose?.();
+    stage.classList.remove('recording');
+    $('rec-badge').hidden = true;
+    last = performance.now();
+    exportBusy = false;
+    setRecordingUi(false);
+    dirty = true;
+  }
+}
 
 async function fullscreen() {
   try {
@@ -502,6 +637,20 @@ $('words').addEventListener('input', () => {
   persist();
   dirty = true;
 });
+$('export-size').addEventListener('change', () => {
+  exportPrefs.frame = $('export-size').value;
+  persistExport();
+});
+$('loop-length').addEventListener('change', () => {
+  exportPrefs.loop = Number($('loop-length').value) || 6;
+  persistExport();
+  syncExportControls();
+});
+$('transparent').addEventListener('change', () => {
+  exportPrefs.transparent = $('transparent').checked;
+  persistExport();
+});
+$('record').addEventListener('click', recordLoop);
 document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
   settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
 }));
@@ -516,7 +665,7 @@ stage.addEventListener('pointerdown', resetStageIdle);
 $('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
-
+$('export').addEventListener('click', exportImage);
 $('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
 canvas.addEventListener('pointermove', move);
 canvas.addEventListener('pointerleave', leave);
@@ -547,7 +696,7 @@ window.addEventListener('drop', event => {
   const file = event.dataTransfer?.files?.[0];
   if (!file && !event.dataTransfer?.types?.includes('Files')) return;
   event.preventDefault(); stage.classList.remove('dragging');
-  if (false) { notify('Finish recording before changing the photo.'); return; }
+  if (recording) { notify('Finish recording before changing the photo.'); return; }
   if (file && (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json'))) {
     chooseFile(file);
   } else {
@@ -558,7 +707,7 @@ document.addEventListener('visibilitychange', () => {
   last = performance.now();
   if (document.hidden && recording && !recording.stopping) {
     recording.aborted = true;
-    
+    finishRecording();
   }
   leave();
 });
@@ -577,7 +726,7 @@ try {
     $('blink').closest('label').title = 'Eye deformation requires WebGL 2.';
   }
   syncControls();
-  
+  syncExportControls();
   new ResizeObserver(resize).observe(stage);
   resize();
   await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
