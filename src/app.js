@@ -226,7 +226,7 @@ async function startWebcam() {
       webcamState.rafId = requestAnimationFrame(captureLoop);
       if (video.readyState < 2 || ts - lastCapture < 100) return;
       lastCapture = ts;
-      const ratio = Math.min(1, 1024 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+      const ratio = Math.min(1, 640 / Math.max(video.videoWidth || 1, video.videoHeight || 1));
       const w = Math.max(1, Math.round((video.videoWidth || 1) * ratio));
       const h = Math.max(1, Math.round((video.videoHeight || 1) * ratio));
       if (camCanvas.width !== w || camCanvas.height !== h) { camCanvas.width = w; camCanvas.height = h; }
@@ -327,14 +327,35 @@ function exportDimensions() {
   return [Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale))];
 }
 
-function createExportSurface(w, h, transparent = false) {
-  const surface = document.createElement('canvas');
-  surface.width = w;
-  surface.height = h;
-  const target = createRenderer(surface, { forceCanvas: renderer.mode === 'CANVAS 2D', alpha: transparent });
-  target.setScene(scene);
-  target.setTransparent?.(transparent);
-  return { canvas: surface, renderer: target };
+const exportSurfaces = new Map();
+
+function getExportSurface(w, h, transparent = false) {
+  const forceCanvas = renderer.mode === 'CANVAS 2D';
+  const key = `${renderer.mode}:${transparent ? 1 : 0}`;
+  let entry = exportSurfaces.get(key);
+  if (!entry || entry.renderer.gl?.isContextLost?.()) {
+    entry?.renderer.dispose?.();
+    const surface = document.createElement('canvas');
+    surface.width = w;
+    surface.height = h;
+    surface.addEventListener('webglcontextlost', event => {
+      event.preventDefault();
+      exportSurfaces.delete(key);
+    });
+    const target = createRenderer(surface, { forceCanvas, alpha: transparent });
+    entry = { canvas: surface, renderer: target, scene: null };
+    exportSurfaces.set(key, entry);
+  }
+  if (entry.canvas.width !== w || entry.canvas.height !== h) {
+    entry.canvas.width = w;
+    entry.canvas.height = h;
+  }
+  if (entry.scene !== scene) {
+    entry.renderer.setScene(scene);
+    entry.scene = scene;
+  }
+  entry.renderer.setTransparent?.(transparent);
+  return entry;
 }
 
 function draw() {
@@ -402,14 +423,9 @@ async function exportImage() {
   $('export').disabled = true;
   try {
     const [w, h] = exportDimensions();
-    const target = createExportSurface(w, h, exportPrefs.transparent);
-    let blob;
-    try {
-      target.renderer.render(frameState(w, h, time, null, intro));
-      blob = await new Promise(resolve => target.canvas.toBlob(resolve, 'image/png'));
-    } finally {
-      target.renderer.dispose?.();
-    }
+    const target = getExportSurface(w, h, exportPrefs.transparent);
+    target.renderer.render(frameState(w, h, time, null, intro));
+    const blob = await new Promise(resolve => target.canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Image export failed. Try again.');
     download(blob, `veyloglyph-${exportPrefs.frame}-${settings.theme}-${Date.now()}.png`);
     notify(exportPrefs.transparent
@@ -530,7 +546,7 @@ async function recordLoop() {
   let target = null;
   try {
     const [w, h] = exportDimensions();
-    target = createExportSurface(w, h);
+    target = getExportSurface(w, h);
     target.renderer.render(frameState(w, h, 10, 0));
     stream = target.canvas.captureStream(30);
     const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
@@ -567,7 +583,6 @@ async function recordLoop() {
   } finally {
     stream?.getTracks().forEach(track => track.stop());
     recording = null;
-    target?.renderer.dispose?.();
     stage.classList.remove('recording');
     $('rec-badge').hidden = true;
     last = performance.now();
@@ -896,7 +911,12 @@ try {
   document.fonts?.ready.then(() => {
     resetGlyphCache();
     renderer?.refreshFonts?.();
+    for (const entry of exportSurfaces.values()) entry.renderer.refreshFonts?.();
     dirty = true;
+  });
+  window.addEventListener('pagehide', () => {
+    for (const entry of exportSurfaces.values()) entry.renderer.dispose?.();
+    exportSurfaces.clear();
   });
 } catch (error) {
   console.error(error);
