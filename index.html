@@ -87,8 +87,146 @@
       <div class="drop-hint">Drop a photograph or project to open</div>
     </section>
 
+    <aside class="panel" aria-label="Portrait controls">
+      <section class="control-section first-section">
+        <div class="section-heading">
+          <h2>Source</h2>
+          <div class="source-actions-top">
+            <button class="text-button" id="webcam">Use camera</button>
+            <button class="text-button" id="demo">Reset photo</button>
+          </div>
+        </div>
+        <label class="source-card" for="upload" tabindex="0" role="button" aria-label="Choose a portrait image">
+          <img id="thumbnail" src="./assets/portrait.png" width="46" height="52" alt="Current source portrait">
+          <span class="source-meta">
+            <strong id="source-name">The first portrait</strong>
+            <small id="source-size">Choose a photo to make it yours</small>
+          </span>
+          <span class="upload-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
+          </span>
+        </label>
+        <input type="file" id="upload" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
+        <button class="button secondary full" id="focus">
+          <span>Adjust framing &amp; eyes</span>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2v9.5H14M2 4.5h9.5V14"/></svg>
+        </button>
+        <p class="hint">JPG, PNG, WebP or AVIF up to 20 MB. Processed locally.</p>
+      </section>
+
+      <section class="control-section">
+        <div class="section-heading"><h2>Character</h2></div>
+        <label class="range-label" for="density">Detail <output id="density-value">260</output></label>
+        <input id="density" type="range" min="60" max="360" step="20" value="260">
+        <div class="range-ends"><span>Expressive</span><span>Photographic</span></div>
+
+        <label class="range-label" for="exposure">Light <output id="exposure-value">1.15</output></label>
+        <input id="exposure" type="range" min="0.6" max="1.8" step="0.05" value="1.15">
+
+        <label class="range-label" for="contrast">Contrast <output id="contrast-value">1.05</output></label>
+        <input id="contrast" type="range" min="0.6" max="1.6" step="0.05" value="1.05">
+
+        <label class="range-label" for="ramp">Alphabet</label>
+        <select id="ramp">
+          <option value="classic">Classic · . : + # @</option>
+          <option value="soft">Soft · · : o O</option>
+          <option value="binary">Binary · 0 1</option>
+          <option value="type">Editorial · a e s m</option>
+          <option value="words">Your words · ink-ordered</option>
+          <option value="spell">Spell · your words in order</option>
+        </select>
+
+        <span class="range-label">Palette</span>
+        <div class="swatches" role="group" aria-label="Color palette">
+          <button class="swatch selected" data-theme="silver" aria-label="Silver" aria-pressed="true"></button>
+          <button class="swatch" data-theme="amber" aria-label="Amber" aria-pressed="false"></button>
+          <button class="swatch" data-theme="sage" aria-label="Sage" aria-pressed="false"></button>
+          <button class="swatch" data-theme="lavender" aria-label="Lavender" aria-pressed="false"></button>
+          <button class="swatch color-swatch" data-theme="original" aria-label="Original photo colors" aria-pressed="false"></button>
+          <span id="theme-name">Silver</span>
+        </div>
+      </section>
+
+      <section class="control-section">
+        <div class="section-heading">
+          <h2>Words</h2>
+          <span class="word-count" id="word-count" title="Distinct characters used / maximum">0 / 28</span>
+        </div>
+        <label class="visually-hidden" for="words">Words that become the portrait</label>
+        <textarea id="words" class="words-field" rows="3" maxlength="120" autocomplete="off" placeholder="A name, a line, a promise…"></textarea>
+        <p class="hint">Turns text into an ink-weighted alphabet or spells it across the grid. Single-width characters render best.</p>
+      </section>
+
+      <section class="control-section motion-section">
+        <div class="section-heading"><h2>Presence</h2></div>
+        <label class="toggle"><span>Slow camera</span><input type="checkbox" id="zoom" checked><span class="switch"></span></label>
+        <label class="toggle"><span>Organic drift</span><input type="checkbox" id="motion" checked><span class="switch"></span></label>
+        <label class="toggle"><span>Natural blinking</span><input type="checkbox" id="blink" checked><span class="switch"></span></label>
+        <label class="toggle"><span>Respond to touch</span><input type="checkbox" id="interaction" checked><span class="switch"></span></label>
+        <div class="transport">
+          <button class="button secondary" id="pause" aria-pressed="false">Pause</button>
+          <button class="button secondary" id="replay">
+            <span>Replay</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="control-section">
+        <div class="section-heading"><h2>Keep &amp; Export</h2></div>
+        <div class="keep-actions">
+          <button class="button secondary" id="save-project">
+            <span>Save project</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>
+          </button>
+          <button class="button secondary" id="open-project">
+            <span>Open project</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10"/></svg>
+          </button>
+          <button class="button secondary" id="copy-look">
+            <span>Copy look link</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M5 7.5 3.8 8.7a2.5 2.5 0 0 0 3.5 3.5L8.5 11M11 8.5l1.2-1.2a2.5 2.5 0 0 0-3.5-3.5L7.5 5"/></svg>
+          </button>
+          <input type="file" id="project-file" accept="application/json,.json" hidden>
+        </div>
+
+        <div class="export-options">
+          <label for="export-size">Frame</label>
+          <select id="export-size">
+            <option value="stage">Stage · current shape</option>
+            <option value="square">Square · 1:1</option>
+            <option value="portrait">Portrait · 4:5</option>
+            <option value="story">Story · 9:16</option>
+            <option value="wide">Wide · 16:9</option>
+          </select>
+          <label for="loop-length">Loop</label>
+          <select id="loop-length">
+            <option value="3">3 seconds</option>
+            <option value="6" selected>6 seconds</option>
+            <option value="10">10 seconds</option>
+          </select>
+        </div>
+
+        <label class="toggle"><span>Transparent PNG</span><input type="checkbox" id="transparent"><span class="switch"></span></label>
+
+        <div class="keep-actions">
+          <button class="button secondary" id="record">
+            <span id="record-label">Record 6s loop</span>
+            <svg class="icon record-icon" viewBox="0 0 16 16" aria-hidden="true"><circle class="record-shape-dot" cx="8" cy="8" r="4.5" fill="currentColor" stroke="none"/><rect class="record-shape-stop" x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+        <p class="hint">Projects store photo, framing, and settings in one file. Look links carry style only.</p>
+      </section>
+
+      <footer class="panel-footer">
+        <span>Built from light, not models.</span>
+        <span>Veyloglyph</span>
+      </footer>
+    </aside>
   </main>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>
