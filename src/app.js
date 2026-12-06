@@ -932,6 +932,7 @@ $('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); 
 canvas.addEventListener('pointermove', move);
 canvas.addEventListener('pointerleave', leave);
 canvas.addEventListener('pointerdown', event => {
+  dismissStageCue();
   move(event);
   ripple = [...point(event), 0];
   rippleStart = time;
@@ -963,6 +964,7 @@ window.addEventListener('drop', event => {
   const file = event.dataTransfer?.files?.[0];
   if (!file && !event.dataTransfer?.types?.includes('Files')) return;
   event.preventDefault(); stage.classList.remove('dragging');
+  dismissStageCue();
   if (recording) { notify('Finish recording before changing the photo.'); return; }
   if (file && (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json'))) {
     openProject(file);
@@ -998,6 +1000,7 @@ try {
   resize();
   await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
   if (lookFromLink) notify('Look applied from the link. Add your own photo to make it yours.');
+  showStageCueOnce();
   resetStageIdle();
   requestAnimationFrame(tick);
   document.fonts?.ready.then(() => {
