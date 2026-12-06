@@ -267,11 +267,46 @@ function move(event) {
 
 function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
 
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await stage.requestFullscreen();
+  } catch { notify('Fullscreen is not available in this browser.'); }
+}
+
 $('upload').addEventListener('change', event => { chooseFile(event.target.files[0]); event.target.value = ''; });
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
 $('demo').addEventListener('click', () => { if (!recording) {  loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
+if (!stage.requestFullscreen) $('fullscreen').hidden = true;
+stage.addEventListener('focusin', resetStageIdle);
+stage.addEventListener('pointermove', resetStageIdle);
+stage.addEventListener('pointerdown', resetStageIdle);
+$('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
+$('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
+$('replay').addEventListener('click', () => { if (!recording) replay(); });
+$('export').addEventListener('click', exportImage);
+$('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
+canvas.addEventListener('pointermove', move);
+canvas.addEventListener('pointerleave', leave);
+canvas.addEventListener('pointerdown', event => {
+  move(event);
+  ripple = [...point(event), 0];
+  rippleStart = time;
+  dirty = true;
+});
+canvas.addEventListener('pointerup', event => { if (event.pointerType !== 'mouse') leave(); });
+canvas.addEventListener('pointercancel', leave);
+window.addEventListener('blur', leave);
+window.addEventListener('keydown', event => {
+  if (recording || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.querySelector('dialog[open]') || event.target?.closest?.('button, a, input, select, textarea, label, dialog')) return;
+  if (event.code === 'Space') { event.preventDefault(); $('pause').click(); }
+  if (event.key.toLowerCase() === 'r') replay();
+  if (event.key.toLowerCase() === 'f') fullscreen();
+  if (event.key === '?') $('shortcuts-dialog').showModal();
+});
 window.addEventListener('dragover', event => {
   if (!event.dataTransfer?.types?.includes('Files')) return;
   event.preventDefault();
