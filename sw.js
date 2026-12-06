@@ -1,5 +1,5 @@
 // Bump CACHE when the shell files change so old copies are dropped.
-const CACHE = 'veyloglyph-v17';
+const CACHE = 'veyloglyph-v19';
 const SHELL = [
   './',
   './index.html',

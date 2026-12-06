@@ -1,8 +1,19 @@
 import { RAMPS, THEMES, clamp, smooth, collectGlyphs, rankGlyphs, GLYPH_LIMIT, SPELL_LIMIT } from './core.js';
 
 const MONO = '"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace';
+const GLYPH_MASK = '#fff';
 const rampCache = new Map();
 let measureCanvas, measureCtx;
+
+function stageColor() {
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--stage-bg').trim() || '#080a09';
+  const hex = value.match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return { css: value, rgb: [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] };
+  }
+  return { css: value, rgb: [8 / 255, 10 / 255, 9 / 255] };
+}
 
 export function resetGlyphCache() {
   rampCache.clear();
@@ -37,7 +48,7 @@ function getMeasure() {
     measureCtx.font = `500 64px ${MONO}`;
     measureCtx.textAlign = 'center';
     measureCtx.textBaseline = 'middle';
-    measureCtx.fillStyle = '#fff';
+    measureCtx.fillStyle = GLYPH_MASK;
   }
   return measureCtx;
 }
@@ -48,6 +59,7 @@ function isSingleWidth(glyph, ctx, reference) {
 }
 
 // Keep one glyph per cell. Wide scripts are replaced with spaces rather than
+// allowed to bleed across the atlas.
 function singleWidthPhrase(text, ctx) {
   const reference = ctx.measureText('M').width || 1;
   return Array.from(text).map(character => {
@@ -197,7 +209,7 @@ function makeAtlas(ramp) {
   ctx.font = `500 52px ${MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = GLYPH_MASK;
   glyphs.forEach((glyph, i) => ctx.fillText(glyph, i * 40 + 20, 33));
   return canvas;
 }
@@ -208,11 +220,13 @@ class GPURenderer {
     this.gl = gl;
     this.mode = 'WEBGL 2 / GPU';
     this.transparent = false;
+    this.bgRgb = stageColor().rgb;
     this.initialize();
   }
   setTransparent(value) {
     this.transparent = !!value;
-    this.gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
+    const [r, g, b] = this.bgRgb;
+    this.gl.clearColor(r, g, b, this.transparent ? 0 : 1);
   }
   refreshFonts() {
     this.ramp = null;
@@ -265,7 +279,8 @@ class GPURenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.clearColor(8 / 255, 10 / 255, 9 / 255, this.transparent ? 0 : 1);
+    const [r, g, b] = this.bgRgb;
+    gl.clearColor(r, g, b, this.transparent ? 0 : 1);
     this.ramp = null;
     if (this.scene) this.setScene(this.scene);
   }
@@ -324,6 +339,7 @@ class CanvasRenderer {
     this.ctx = canvas.getContext('2d', { alpha: transparent });
     this.mode = 'CANVAS 2D';
     this.transparent = !!transparent;
+    this.bgCss = stageColor().css;
     this.maxGlyphs = SPELL_LIMIT;
   }
   setTransparent(value) {
@@ -338,7 +354,7 @@ class CanvasRenderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.transparent) ctx.clearRect(0, 0, state.width, state.height);
     else {
-      ctx.fillStyle = '#080a09';
+      ctx.fillStyle = this.bgCss;
       ctx.fillRect(0, 0, state.width, state.height);
     }
     const fontSize = s.ch * state.camera.scale * 0.94;
