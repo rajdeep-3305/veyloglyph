@@ -274,6 +274,99 @@ async function fullscreen() {
   } catch { notify('Fullscreen is not available in this browser.'); }
 }
 
+const editorCanvas = $('focus-canvas');
+function drawEditor() {
+  if (!source) return;
+  const scale = Math.min(680 / source.width, 420 / source.height);
+  const w = Math.round(source.width * scale), h = Math.round(source.height * scale);
+  if (editorCanvas.width !== w || editorCanvas.height !== h) {
+    editorCanvas.width = w;
+    editorCanvas.height = h;
+  }
+  const ctx = editorCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(source, 0, 0, w, h);
+  ctx.fillStyle = '#0009';
+  ctx.fillRect(0, 0, w, h);
+  const [x1, y1, x2, y2] = draftFocus;
+  const x = x1 * w, y = y1 * h, bw = (x2 - x1) * w, bh = (y2 - y1) * h;
+  if (bw > 0 && bh > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, bw, bh);
+    ctx.clip();
+    ctx.drawImage(source, 0, 0, w, h);
+    ctx.restore();
+  }
+  ctx.strokeStyle = '#d9ef8b';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, bw, bh);
+  for (let i = 0; i < 4; i += 2) {
+    if (draftEyes[i] < 0) continue;
+    const ex = draftEyes[i] * w, ey = draftEyes[i + 1] * h;
+    ctx.strokeStyle = i ? '#b8c8ff' : '#d9ef8b';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+    ctx.moveTo(ex - 11, ey);
+    ctx.lineTo(ex + 11, ey);
+    ctx.moveTo(ex, ey - 11);
+    ctx.lineTo(ex, ey + 11);
+    ctx.stroke();
+  }
+}
+
+function setTool(value) {
+  tool = value;
+  document.querySelectorAll('[data-tool]').forEach(button => {
+    const active = button.dataset.tool === value;
+    button.classList.toggle('selected', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('editor-instruction').textContent = value === 'frame'
+    ? 'Drag from one corner of the head to the opposite corner.'
+    : `Tap the center of the ${value} eye as seen on screen.`;
+}
+
+function editorPoint(event) {
+  const rect = editorCanvas.getBoundingClientRect();
+  return [clamp((event.clientX - rect.left) / rect.width), clamp((event.clientY - rect.top) / rect.height)];
+}
+
+$('focus').addEventListener('click', () => {
+  if (!source || recording) return;
+  draftFocus = [...focus]; draftEyes = [...eyes];
+  setTool('frame'); drawEditor(); $('focus-dialog').showModal();
+});
+document.querySelectorAll('[data-tool]').forEach(button => button.addEventListener('click', () => setTool(button.dataset.tool)));
+$('reset-focus').addEventListener('click', () => { draftFocus = [0, 0, 1, 1]; drawEditor(); });
+$('clear-eyes').addEventListener('click', () => { draftEyes = [-1, -1, -1, -1]; drawEditor(); });
+editorCanvas.addEventListener('pointerdown', event => {
+  const pos = editorPoint(event);
+  if (tool === 'frame') {
+    drawing = true; dragStart = pos; editorCanvas.setPointerCapture(event.pointerId);
+  } else {
+    const offset = tool === 'left' ? 0 : 2;
+    draftEyes.splice(offset, 2, ...pos);
+    drawEditor();
+  }
+});
+editorCanvas.addEventListener('pointermove', event => {
+  if (!drawing) return;
+  const pos = editorPoint(event);
+  draftFocus = [Math.min(dragStart[0], pos[0]), Math.min(dragStart[1], pos[1]), Math.max(dragStart[0], pos[0]), Math.max(dragStart[1], pos[1])];
+  drawEditor();
+});
+editorCanvas.addEventListener('pointerup', () => { drawing = false; });
+editorCanvas.addEventListener('pointercancel', () => { drawing = false; });
+$('save-focus').addEventListener('click', () => {
+  const valid = normalizeRect(draftFocus);
+  if (!valid) { notify('Draw a larger box around the complete head.'); return; }
+  focus = valid; eyes = [...draftEyes];
+  $('focus-dialog').close();
+  dirty = true;
+  notify('Framing updated. The whole head stays inside the canvas.');
+});
+
 $('upload').addEventListener('change', event => { chooseFile(event.target.files[0]); event.target.value = ''; });
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
