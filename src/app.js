@@ -37,7 +37,7 @@ let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 
 let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty = true;
 let last = performance.now(), width = 1, height = 1;
 let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
-let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer;
+let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer, cueTimer, cueHideTimer;
 let draftFocus, draftEyes, tool = 'frame', drawing = false, dragStart;
 let contextLost = false, exportBusy = false, recording = null;
 let webcamState = null, webcamRequest = 0;
@@ -110,8 +110,10 @@ function syncControls() {
     button.setAttribute('aria-pressed', String(active));
   });
   $('theme-name').textContent = settings.theme[0].toUpperCase() + settings.theme.slice(1);
-  $('pause').textContent = paused ? 'Play' : 'Pause';
+  $('pause-label').textContent = paused ? 'Play' : 'Pause';
   $('pause').setAttribute('aria-pressed', String(paused));
+  $('mobile-pause-label').textContent = paused ? 'Play' : 'Pause';
+  $('mobile-pause').setAttribute('aria-pressed', String(paused));
 }
 
 function resize() {
@@ -189,6 +191,15 @@ async function loadPhoto(url, name, options = {}) {
   }
 }
 
+function syncCameraUi(active) {
+  $('webcam-label').textContent = active ? 'Stop camera' : 'Use camera';
+  $('webcam').classList.toggle('active', active);
+  $('webcam').setAttribute('aria-pressed', String(active));
+  $('mobile-webcam-label').textContent = active ? 'Stop cam' : 'Camera';
+  $('mobile-webcam').classList.toggle('active', active);
+  $('mobile-webcam').setAttribute('aria-pressed', String(active));
+}
+
 function stopWebcam() {
   webcamRequest++;
   if (!webcamState) return;
@@ -196,8 +207,7 @@ function stopWebcam() {
   webcamState.stream.getTracks().forEach(t => t.stop());
   webcamState.video.srcObject = null;
   webcamState = null;
-  $('webcam').textContent = 'Use camera';
-  $('webcam').classList.remove('active');
+  syncCameraUi(false);
   if (sourceName === 'Live camera') {
     $('source-size').textContent = $('source-size').textContent.replace(/· live$/, '· paused frame');
   }
@@ -254,8 +264,7 @@ async function startWebcam() {
         $('source-size').textContent = `${video.videoWidth} × ${video.videoHeight} · live`;
         rebuild();
         replay();
-        $('webcam').textContent = 'Stop camera';
-        $('webcam').classList.add('active');
+        syncCameraUi(true);
         notify('Camera live. The portrait updates as you move.');
       } else {
         rebuild();
@@ -377,6 +386,13 @@ function finishRecording() {
   recording.recorder.stop();
 }
 
+function updateRecCountdown(remainingMs) {
+  const secs = `${(Math.max(0, remainingMs) / 1000).toFixed(1)}s`;
+  $('rec-time').textContent = secs;
+  $('mobile-rec-time').textContent = secs;
+  if (recording) $('record-label').textContent = `Stop · ${secs}`;
+}
+
 function tick(now) {
   const dt = Math.min(0.5, Math.max(0, (now - last) / 1000));
   last = now;
@@ -384,7 +400,7 @@ function tick(now) {
     const progress = Math.min(1, (now - recording.started) / recording.duration);
     recording.progress = progress;
     recording.renderer.render(frameState(recording.canvas.width, recording.canvas.height, 10 + progress * recording.duration / 1000, progress));
-    $('rec-time').textContent = `${(Math.max(0, recording.duration * (1 - progress)) / 1000).toFixed(1)}s`;
+    updateRecCountdown(recording.duration * (1 - progress));
     if (progress >= 1) finishRecording();
     requestAnimationFrame(tick);
     return;
@@ -400,10 +416,33 @@ function point(event) {
   return [event.clientX - rect.left, event.clientY - rect.top];
 }
 
+function dismissStageCue() {
+  const cue = $('stage-cue');
+  if (!cue || cue.hidden) return;
+  clearTimeout(cueTimer);
+  clearTimeout(cueHideTimer);
+  cue.classList.remove('visible');
+  cueHideTimer = setTimeout(() => { cue.hidden = true; }, reducedMotion ? 120 : 350);
+}
+
+function showStageCueOnce() {
+  try {
+    if (localStorage.getItem('veyloglyph.cue') === '1') return;
+    localStorage.setItem('veyloglyph.cue', '1');
+  } catch {}
+  const cue = $('stage-cue');
+  cue.hidden = false;
+  requestAnimationFrame(() => cue.classList.add('visible'));
+  clearTimeout(cueTimer);
+  cueTimer = setTimeout(dismissStageCue, 5500);
+}
+
 function resetStageIdle() {
   stage.classList.remove('stage-idle');
   clearTimeout(stageIdleTimer);
-  if (source) stageIdleTimer = setTimeout(() => { if (!paused) stage.classList.add('stage-idle'); }, 2500);
+  if (source) stageIdleTimer = setTimeout(() => {
+    if (!paused ) stage.classList.add('stage-idle');
+  }, 2500);
 }
 
 function move(event) {
@@ -530,6 +569,7 @@ const RECORDING_LOCK_IDS = [
   'export-now', 'save-project', 'open-project', 'copy-look', 'export-size', 'loop-length',
   'transparent', 'webcam', 'demo', 'focus', 'density', 'exposure', 'contrast', 'ramp',
   'words', 'zoom', 'motion', 'blink', 'interaction', 'pause', 'replay', 'fullscreen',
+  'mobile-webcam', 'mobile-pause', 'mobile-replay', 'mobile-export',
 ];
 
 function setRecordingUi(active) {
@@ -537,7 +577,9 @@ function setRecordingUi(active) {
   if (!active && renderer?.mode === 'CANVAS 2D') $('blink').disabled = true;
   document.querySelectorAll('[data-theme]').forEach(button => { button.disabled = active; });
   $('record').classList.toggle('is-recording', active);
-  $('record-label').textContent = active ? 'Stop recording' : `Record ${exportPrefs.loop}s loop`;
+  $('mobile-bar').classList.toggle('is-recording', active);
+  $('mobile-rec-strip').hidden = !active;
+  $('record-label').textContent = active ? `Stop · ${exportPrefs.loop.toFixed(1)}s` : `Record ${exportPrefs.loop}s loop`;
 }
 
 async function recordLoop() {
@@ -577,7 +619,7 @@ async function recordLoop() {
     });
     recording = session;
     recorder.start(200);
-    $('rec-time').textContent = `${exportPrefs.loop.toFixed(1)}s`;
+    updateRecCountdown(exportPrefs.loop * 1000);
     stage.classList.add('recording');
     $('rec-badge').hidden = false;
     notify(`Recording a ${exportPrefs.loop}-second seamless loop. Keep this tab visible.`);
@@ -854,9 +896,23 @@ if (!stage.requestFullscreen) $('fullscreen').hidden = true;
 stage.addEventListener('focusin', resetStageIdle);
 stage.addEventListener('pointermove', resetStageIdle);
 stage.addEventListener('pointerdown', resetStageIdle);
-$('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
+function toggleInfoPopover(force) {
+  const popover = $('info-popover');
+  const open = typeof force === 'boolean' ? force : popover.hidden;
+  popover.hidden = !open;
+  $('info-btn').setAttribute('aria-expanded', String(open));
+  document.querySelector('.stage-top').classList.toggle('has-open-popover', open);
+  if (open) resetStageIdle();
+}
+
+$('shortcuts-btn').addEventListener('click', () => { $('shortcuts-dialog').showModal(); });
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
+$('mobile-webcam').addEventListener('click', () => $('webcam').click());
+$('mobile-pause').addEventListener('click', () => $('pause').click());
+$('mobile-replay').addEventListener('click', () => $('replay').click());
+$('mobile-export').addEventListener('click', openExportSection);
+$('mobile-stop-rec').addEventListener('click', recordLoop);
 $('export').addEventListener('click', openExportSection);
 $('export-now').addEventListener('click', exportImage);
 $('export-disclosure').addEventListener('toggle', () => {

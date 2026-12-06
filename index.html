@@ -73,6 +73,18 @@
         </div>
       </div>
 
+      <div class="stage-transport">
+        <button class="stage-pill" id="pause" aria-pressed="false" title="Pause or resume (Space)">
+          <svg class="icon icon-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+          <svg class="icon icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7.5 4.5-7.5 4.5z"/></svg>
+          <span id="pause-label">Pause</span>
+        </button>
+        <button class="stage-pill" id="replay" title="Replay introduction (R)">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
+          <span>Replay</span>
+        </button>
+      </div>
+
       <div class="loading" id="loading" role="status">
         <span class="loader" aria-hidden="true">vg</span>
         <span>Preparing portrait…</span>
@@ -92,20 +104,25 @@
         <div class="section-heading">
           <h2>Source</h2>
           <div class="source-actions-top">
-            <button class="text-button" id="webcam">Use camera</button>
             <button class="text-button" id="demo">Reset photo</button>
           </div>
         </div>
-        <label class="source-card" for="upload" tabindex="0" role="button" aria-label="Choose a portrait image">
-          <img id="thumbnail" src="./assets/portrait.png" width="46" height="52" alt="Current source portrait">
-          <span class="source-meta">
-            <strong id="source-name">The first portrait</strong>
-            <small id="source-size">Choose a photo to make it yours</small>
-          </span>
-          <span class="upload-icon" aria-hidden="true">
-            <svg class="icon" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
-          </span>
-        </label>
+        <div class="source-upload-row">
+          <label class="source-card" for="upload" tabindex="0" role="button" aria-label="Choose a portrait image">
+            <img id="thumbnail" src="./assets/portrait.png" width="46" height="52" alt="Current source portrait">
+            <span class="source-meta">
+              <strong id="source-name">The first portrait</strong>
+              <small id="source-size">Choose a photo to make it yours</small>
+            </span>
+            <span class="upload-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg>
+            </span>
+          </label>
+          <button class="button secondary camera-btn" id="webcam" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="4.25" width="9.25" height="7.5" rx="1.5"/><path d="M11 6.75 14.25 5v6L11 9.25"/></svg>
+            <span id="webcam-label">Use camera</span>
+          </button>
+        </div>
         <input type="file" id="upload" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
         <button class="button secondary full" id="focus">
           <span>Adjust framing &amp; eyes</span>
@@ -165,13 +182,6 @@
             <label class="toggle"><span>Organic drift</span><input type="checkbox" id="motion" checked><span class="switch"></span></label>
             <label class="toggle"><span>Natural blinking</span><input type="checkbox" id="blink" checked><span class="switch"></span></label>
             <label class="toggle"><span>Respond to touch</span><input type="checkbox" id="interaction" checked><span class="switch"></span></label>
-            <div class="transport">
-              <button class="button secondary" id="pause" aria-pressed="false">Pause</button>
-              <button class="button secondary" id="replay">
-                <span>Replay</span>
-                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
-              </button>
-            </div>
           </div>
         </details>
       </section>
@@ -246,6 +256,34 @@
       </footer>
     </aside>
   </main>
+
+  <nav class="mobile-bar" id="mobile-bar" aria-label="Quick studio actions">
+    <button type="button" class="mobile-bar-btn" id="mobile-webcam" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="4.25" width="9.25" height="7.5" rx="1.5"/><path d="M11 6.75 14.25 5v6L11 9.25"/></svg>
+      <span id="mobile-webcam-label">Camera</span>
+    </button>
+    <button type="button" class="mobile-bar-btn" id="mobile-pause" aria-pressed="false">
+      <svg class="icon icon-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+      <svg class="icon icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7.5 4.5-7.5 4.5z"/></svg>
+      <span id="mobile-pause-label">Pause</span>
+    </button>
+    <button type="button" class="mobile-bar-btn" id="mobile-replay">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.5L3 6"/><path d="M3 2.5V6h3.5"/></svg>
+      <span>Replay</span>
+    </button>
+    <button type="button" class="mobile-bar-btn mobile-bar-primary" id="mobile-export">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
+      <span>Export</span>
+    </button>
+    <div class="mobile-rec-strip" id="mobile-rec-strip" hidden>
+      <span class="rec-status">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span>REC</span>
+        <span id="mobile-rec-time">6.0s</span>
+      </span>
+      <button type="button" class="button secondary mobile-stop-btn" id="mobile-stop-rec">Stop loop</button>
+    </div>
+  </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
