@@ -162,3 +162,122 @@ a { color: inherit; text-decoration: none; }
   font-size: 14px;
 }
 
+/* Masthead */
+.masthead {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 max(28px, env(safe-area-inset-right)) 0 max(28px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.brand-mark {
+  font: italic 38px/1 var(--serif);
+  letter-spacing: -0.14em;
+  padding-right: 6px;
+  color: var(--accent);
+}
+.brand-mark span { color: var(--ink); }
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.brand-name {
+  margin: 0;
+  font: 400 22px/1.05 var(--serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.brand-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.header-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Buttons */
+.button {
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.secondary {
+  background: var(--surface);
+  color: var(--ink);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.full { width: 100%; }
+
+.text-button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 8px 4px;
+  min-height: 36px;
+  transition: color .15s ease;
+}
+.text-button:hover:not(:disabled) { color: var(--accent); }
+#webcam.active { color: var(--accent); }
+
+/* Studio Layout */
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  min-height: calc(100dvh - 70px);
+}
+
+.stage {
+  position: relative;
+  background: var(--stage-bg);
+  min-height: 580px;
+  height: calc(100dvh - 70px);
+  overflow: hidden;
+}
+.stage > canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
