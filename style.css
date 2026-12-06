@@ -401,7 +401,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 .stage.stage-idle .stage-top,
-.stage.stage-idle .stage-transport { opacity: .7; }
+.stage.stage-idle .stage-transport { opacity: .52; }
 .stage.stage-idle .stage-top:hover,
 .stage.stage-idle .stage-top:focus-within,
 .stage.stage-idle .stage-top.has-open-popover,
@@ -409,7 +409,7 @@ a { color: inherit; text-decoration: none; }
 .stage.stage-idle .stage-transport:focus-within { opacity: 1; }
 @media (hover: none) {
   .stage.stage-idle .stage-top,
-  .stage.stage-idle .stage-transport { opacity: 1; }
+  .stage.stage-idle .stage-transport { opacity: .68; }
 }
 
 .stage-transport {
