@@ -279,6 +279,58 @@ document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
 $('demo').addEventListener('click', () => { if (!recording) {  loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
+for (const name of ['density', 'exposure', 'contrast']) {
+  $(name).addEventListener('input', () => {
+    settings[name] = Number($(name).value); syncControls(); persist(); dirty = true;
+    if (name === 'density') { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 100); }
+  });
+}
+$('ramp').addEventListener('change', () => {
+  const next = $('ramp').value;
+  if ((next === 'words' || next === 'spell') && collectGlyphs(settings.words).length < 2) {
+    $('ramp').value = settings.ramp;
+    notify('Type at least two different characters in Words first.');
+    return;
+  }
+  if ((next === 'words' || next === 'spell') && countUsableGlyphs(settings.words) < 2) {
+    notify('Wide characters are skipped; add two single-width characters to render words.');
+  }
+  if (next === 'words' || next === 'spell') preferredWordRamp = next;
+  settings.ramp = next;
+  if (next === 'spell') {
+    settings.words = Array.from(settings.words).slice(0, SPELL_LIMIT).join('');
+    if ($('words').value !== settings.words) $('words').value = settings.words;
+  }
+  if (next === 'spell' && settings.density > 160) {
+    settings.density = 140;
+    $('density').value = settings.density;
+    $('density-value').textContent = settings.density;
+    clearTimeout(rebuildTimer);
+    rebuild();
+    notify('Detail lowered so the phrase stays legible.');
+  }
+  updateWordCount();
+  persist();
+  dirty = true;
+});
+$('words').addEventListener('input', () => {
+  if (settings.ramp === 'spell' || settings.ramp === 'words') preferredWordRamp = settings.ramp;
+  const raw = sanitizeWords($('words').value);
+  settings.words = preferredWordRamp === 'spell' ? Array.from(raw).slice(0, SPELL_LIMIT).join('') : raw;
+  if ($('words').value !== settings.words) $('words').value = settings.words;
+  settings.ramp = collectGlyphs(settings.words).length >= 2 ? preferredWordRamp : 'classic';
+  $('ramp').value = settings.ramp;
+  updateWordCount();
+  persist();
+  dirty = true;
+});
+document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
+  settings.theme = button.dataset.theme; syncControls(); persist(); dirty = true;
+}));
+for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventListener('change', () => {
+  settings[name] = $(name).checked; persist(); dirty = true;
+  if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
+});
 if (!stage.requestFullscreen) $('fullscreen').hidden = true;
 stage.addEventListener('focusin', resetStageIdle);
 stage.addEventListener('pointermove', resetStageIdle);
@@ -286,7 +338,7 @@ stage.addEventListener('pointerdown', resetStageIdle);
 $('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
-$('export').addEventListener('click', exportImage);
+
 $('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
 canvas.addEventListener('pointermove', move);
 canvas.addEventListener('pointerleave', leave);
@@ -346,6 +398,7 @@ try {
     $('blink').disabled = true;
     $('blink').closest('label').title = 'Eye deformation requires WebGL 2.';
   }
+  syncControls();
   
   new ResizeObserver(resize).observe(stage);
   resize();
