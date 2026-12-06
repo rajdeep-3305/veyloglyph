@@ -125,6 +125,65 @@ function replay() {
   syncControls();
 }
 
+async function loadPhoto(url, name, options = {}) {
+  const { demo = false, focus: savedFocus, eyes: savedEyes } = options;
+  const version = ++sourceVersion;
+  clearTimeout(rebuildTimer);
+  $('loading').classList.remove('hidden');
+  $('loading').removeAttribute('aria-hidden');
+  $('loading').lastElementChild.textContent = 'Finding the details…';
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (version !== sourceVersion) return;
+    if (image.naturalWidth < 32 || image.naturalHeight < 32) throw new Error('Use an image at least 32 × 32 pixels.');
+    if (image.naturalWidth * image.naturalHeight > 40_000_000) throw new Error('Use an image smaller than 40 megapixels.');
+    const ratio = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
+    const next = document.createElement('canvas');
+    next.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    next.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    next.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0, next.width, next.height);
+    source = next;
+    sourceName = name;
+    focus = (savedFocus && normalizeRect(savedFocus)) || (demo ? [0.02, 0, 0.66, 0.66] : [0, 0, 1, 1]);
+    eyes = Array.isArray(savedEyes) && savedEyes.length === 4 ? savedEyes : demo ? [134 / 640, 208 / 640, 229 / 640, 207 / 640] : [-1, -1, -1, -1];
+    $('thumbnail').src = source.toDataURL('image/png');
+    $('source-name').textContent = name;
+    $('source-size').textContent = `${image.naturalWidth} × ${image.naturalHeight} · on-device`;
+    rebuild();
+    replay();
+    if (!demo && !savedFocus) notify('Photo ready. Adjust framing to choose the close-up and mark the eyes.');
+    return true;
+  } catch (error) {
+    if (version === sourceVersion) {
+      notify(error.message || 'This photo could not be opened.');
+      if (!source) $('loading').lastElementChild.textContent = 'Choose a photo using the Source control.';
+    }
+    return false;
+  } finally {
+    if (version === sourceVersion && source) {
+      $('loading').classList.add('hidden');
+      $('loading').setAttribute('aria-hidden', 'true');
+    }
+  }
+}
+
+function chooseFile(file) {
+  if (!file) return;
+  
+  if (false) { notify('Finish recording before changing the photo.'); return; }
+  const validType = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)
+    || (!file.type && /\.(jpe?g|png|webp|avif)$/i.test(file.name));
+  if (!validType) {
+    notify('Choose a JPG, PNG, WebP or AVIF image.');
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) { notify('Choose an image smaller than 20 MB.'); return; }
+  const url = URL.createObjectURL(file);
+  loadPhoto(url, file.name).finally(() => URL.revokeObjectURL(url));
+}
+
 function state() {
   const progress = settings.zoom ? smooth((time - 4.7) / 4.0) : 0;
   const camera = framing(width, height, scene.width, scene.height, focus, progress);
@@ -208,6 +267,43 @@ function move(event) {
 
 function leave() { pointer = [-1000, -1000, 0]; dirty = true; }
 
+$('upload').addEventListener('change', event => { chooseFile(event.target.files[0]); event.target.value = ''; });
+document.querySelector('.source-card').addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
+});
+$('demo').addEventListener('click', () => { if (!recording) {  loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
+window.addEventListener('dragover', event => {
+  if (!event.dataTransfer?.types?.includes('Files')) return;
+  event.preventDefault();
+  if (!recording) stage.classList.add('dragging');
+});
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) stage.classList.remove('dragging'); });
+window.addEventListener('drop', event => {
+  const file = event.dataTransfer?.files?.[0];
+  if (!file && !event.dataTransfer?.types?.includes('Files')) return;
+  event.preventDefault(); stage.classList.remove('dragging');
+  if (false) { notify('Finish recording before changing the photo.'); return; }
+  if (file && (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json'))) {
+    chooseFile(file);
+  } else {
+    chooseFile(file);
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  last = performance.now();
+  if (document.hidden && recording && !recording.stopping) {
+    recording.aborted = true;
+    
+  }
+  leave();
+});
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault(); contextLost = true; notify('Graphics paused. Waiting for the GPU to recover.');
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  renderer.initialize(); contextLost = false; dirty = true; notify('Graphics restored.');
+});
+
 try {
   renderer = createRenderer(canvas, new URLSearchParams(location.search).has('canvas'));
   $('render-mode').textContent = renderer.mode;
@@ -218,7 +314,7 @@ try {
   
   new ResizeObserver(resize).observe(stage);
   resize();
-  await Promise.resolve();
+  await loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
   if (lookFromLink) notify('Look applied from the link. Add your own photo to make it yours.');
   resetStageIdle();
   requestAnimationFrame(tick);
