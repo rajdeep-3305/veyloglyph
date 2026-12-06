@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101210">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="Veyloglyph turns a photograph into a living field of type. A private, browser-based portrait studio.">
+  <title>Veyloglyph — Typographic Portrait Studio</title>
+  <link rel="canonical" href="https://rajdeep-3305.github.io/veyloglyph/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Veyloglyph">
+  <meta property="og:title" content="Veyloglyph — Typographic Portrait Studio">
+  <meta property="og:description" content="Turn a photograph into a living field of type. Local-only, no uploads, no account.">
+  <meta property="og:url" content="https://rajdeep-3305.github.io/veyloglyph/">
+  <meta property="og:image" content="https://rajdeep-3305.github.io/veyloglyph/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A portrait rendered as a field of green monospace characters on a dark background.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Veyloglyph — Typographic Portrait Studio">
+  <meta name="twitter:description" content="Turn a photograph into a living field of type. Local-only, no uploads, no account.">
+  <meta name="twitter:image" content="https://rajdeep-3305.github.io/veyloglyph/og.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/ibm-plex-sans-latin.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/newsreader-400-italic-latin.woff2" crossorigin>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Veyloglyph","url":"https://rajdeep-3305.github.io/veyloglyph/","description":"Turn a photograph into a living field of type. Local-only, no uploads, no account.","applicationCategory":"DesignApplication","operatingSystem":"Any modern browser","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"screenshot":"https://rajdeep-3305.github.io/veyloglyph/og.png"}</script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101210'/%3E%3Ctext x='25' y='45' font-size='40' font-style='italic' font-family='Georgia,serif' text-anchor='middle' fill='%23d9ef8b'%3Ev%3C/text%3E%3Ctext x='42' y='45' font-size='40' font-style='italic' font-family='Georgia,serif' text-anchor='middle' fill='%23eeefe8'%3Eg%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip-link" href="#stage">Skip to portrait</a>
+  <noscript><p class="noscript-banner">Veyloglyph needs JavaScript to turn a photo into type. Nothing is uploaded or tracked.</p></noscript>
+
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="Veyloglyph home">
+      <span class="brand-mark" aria-hidden="true">v<span>g</span></span>
+      <span class="brand-copy">
+        <h1 class="brand-name">Veyloglyph</h1>
+        <span class="brand-sub">Typographic portrait studio</span>
+      </span>
+    </a>
+    <p class="header-note">On-device processing · Nothing leaves your browser</p>
+    <button class="button primary" id="export">
+      <span>Export PNG</span>
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
+    </button>
+  </header>
+
+  <main class="studio">
+    <section class="stage" id="stage" tabindex="-1" aria-label="Portrait preview">
+      <canvas id="portrait" role="img" aria-label="Animated ASCII portrait. Use the studio controls to change its appearance."></canvas>
+
+      <div class="stage-top">
+        <div class="stage-telemetry" aria-live="off">
+          <span id="render-mode">INITIALIZING</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="cell-count">—</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="phase">Preparing portrait</span>
+        </div>
+        <div class="stage-top-right">
+          <button class="stage-pill" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.4 6.2a1.7 1.7 0 0 1 3.2.7c0 1.1-1.6 1.4-1.6 2.5"/><circle cx="8" cy="11.8" r=".6" fill="currentColor" stroke="none"/></svg>
+            <span>Shortcuts</span>
+          </button>
+          <button class="stage-pill" id="fullscreen" title="Fullscreen (F)">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3H13v3.5M6.5 13H3V9.5M13 3 9 7M3 13l4-4"/></svg>
+            <span>Expand</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="loading" id="loading" role="status">
+        <span class="loader" aria-hidden="true">vg</span>
+        <span>Preparing portrait…</span>
+      </div>
+
+      <div class="rec-badge" id="rec-badge" hidden>
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span>REC</span>
+        <span id="rec-time">6.0s</span>
+      </div>
+
+      <div class="drop-hint">Drop a photograph or project to open</div>
+    </section>
+
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
