@@ -405,6 +405,83 @@ async function exportImage() {
   finally { exportBusy = false; $('export').disabled = false; }
 }
 
+function saveProject() {
+  if (!source || recording) return;
+  try {
+    const project = {
+      app: 'veyloglyph',
+      version: PROJECT_VERSION,
+      name: sourceName,
+      image: source.toDataURL('image/png'),
+      focus,
+      eyes,
+      settings,
+    };
+    download(new Blob([JSON.stringify(project)], { type: 'application/json' }), `veyloglyph-project-${Date.now()}.json`);
+    notify('Project saved with its photo, framing, words, and settings.');
+  } catch { notify('This project could not be saved.'); }
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return; } catch {}
+  }
+  return new Promise((resolve, reject) => {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.className = 'visually-hidden';
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    copied ? resolve() : reject(new Error('Copy failed.'));
+  });
+}
+
+async function copyLookLink() {
+  if (recording) return;
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = `look=${encodeLook(settings)}`;
+  let inAddressBar = false;
+  try { history.replaceState(null, '', url); inAddressBar = true; } catch {}
+  try {
+    await copyText(url.href);
+    notify('Look link copied. It carries the style and words, never the photo.');
+  } catch {
+    notify(inAddressBar
+      ? 'The look link is in the address bar. Copy it from there.'
+      : 'Copy failed. Your browser blocked clipboard access.');
+  }
+}
+
+async function openProject(file) {
+  if (!file) return;
+  stopWebcam();
+  if (recording) { notify('Finish recording before opening a project.'); return; }
+  if (file.size > 30 * 1024 * 1024) { notify('Choose a project smaller than 30 MB.'); return; }
+  try {
+    const project = validateProject(JSON.parse(await file.text()));
+    if (!project) throw new Error('This file is not a Veyloglyph project.');
+    const previous = { ...settings };
+    const previousRamp = preferredWordRamp;
+    Object.assign(settings, project.settings);
+    if (settings.ramp === 'spell' || settings.ramp === 'words') preferredWordRamp = settings.ramp;
+    const loaded = await loadPhoto(project.image, project.name, { focus: project.focus, eyes: project.eyes });
+    if (loaded) {
+      persist();
+      syncControls();
+      notify('Project opened. The photo, framing, words, and settings are restored.');
+    } else {
+      Object.assign(settings, previous);
+      preferredWordRamp = previousRamp;
+      syncControls();
+    }
+  } catch (error) {
+    notify(error.message || 'This project could not be opened.');
+  }
+}
+
 const RECORDING_LOCK_IDS = [
   'export', 'save-project', 'open-project', 'copy-look', 'export-size', 'loop-length',
   'transparent', 'webcam', 'demo', 'focus', 'density', 'exposure', 'contrast', 'ramp',
@@ -637,6 +714,9 @@ $('words').addEventListener('input', () => {
   persist();
   dirty = true;
 });
+$('save-project').addEventListener('click', saveProject);
+$('open-project').addEventListener('click', () => { if (!recording) $('project-file').click(); });
+$('copy-look').addEventListener('click', copyLookLink);
 $('export-size').addEventListener('change', () => {
   exportPrefs.frame = $('export-size').value;
   persistExport();
@@ -649,6 +729,10 @@ $('loop-length').addEventListener('change', () => {
 $('transparent').addEventListener('change', () => {
   exportPrefs.transparent = $('transparent').checked;
   persistExport();
+});
+$('project-file').addEventListener('change', event => {
+  openProject(event.target.files[0]);
+  event.target.value = '';
 });
 $('record').addEventListener('click', recordLoop);
 document.querySelectorAll('[data-theme]').forEach(button => button.addEventListener('click', () => {
@@ -698,7 +782,7 @@ window.addEventListener('drop', event => {
   event.preventDefault(); stage.classList.remove('dragging');
   if (recording) { notify('Finish recording before changing the photo.'); return; }
   if (file && (file.type === 'application/json' || file.name.toLowerCase().endsWith('.json'))) {
-    chooseFile(file);
+    openProject(file);
   } else {
     chooseFile(file);
   }
