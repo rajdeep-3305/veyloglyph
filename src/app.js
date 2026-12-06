@@ -40,7 +40,7 @@ let pointer = [-1000, -1000, 0], ripple = [-1000, -1000, 2];
 let rippleStart = -100, toastTimer, rebuildTimer, stageIdleTimer, cueTimer, cueHideTimer;
 let draftFocus, draftEyes, resetUndo = null, tool = 'frame', drawing = false, dragStart;
 let contextLost = false, exportBusy = false, recording = null;
-let webcamState = null, webcamRequest = 0;
+let webcamState = null, webcamRequest = 0, preSpellDensity = null;
 let preferredWordRamp = settings.ramp === 'spell' ? 'spell' : 'words';
 
 function notify(message) {
@@ -413,10 +413,15 @@ function getExportSurface(w, h, transparent = false) {
   return entry;
 }
 
+let lastPhaseText = '';
 function draw() {
   if (!scene || !renderer || contextLost) return;
   renderer.render(state());
-  $('phase').textContent = time < 3.7 && intro ? 'Becoming' : settings.zoom && time < 8.7 ? 'Finding focus' : 'A quiet presence';
+  const phaseText = time < 3.7 && intro ? 'Becoming' : settings.zoom && time < 8.7 ? 'Finding focus' : 'A quiet presence';
+  if (phaseText !== lastPhaseText) {
+    lastPhaseText = phaseText;
+    $('phase').textContent = phaseText;
+  }
   dirty = false;
 }
 
@@ -471,6 +476,9 @@ function showStageCueOnce() {
     localStorage.setItem('veyloglyph.cue', '1');
   } catch {}
   const cue = $('stage-cue');
+  if (matchMedia('(pointer: coarse)').matches) {
+    cue.textContent = 'Drag to push glyphs · Tap to ripple · Choose photo below';
+  }
   cue.hidden = false;
   requestAnimationFrame(() => cue.classList.add('visible'));
   clearTimeout(cueTimer);
@@ -696,6 +704,8 @@ async function fullscreen() {
 }
 
 const editorCanvas = $('focus-canvas');
+const cssToken = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
 function drawEditor() {
   if (!source) return;
   const scale = Math.min(680 / source.width, 420 / source.height);
@@ -705,9 +715,12 @@ function drawEditor() {
     editorCanvas.height = h;
   }
   const ctx = editorCanvas.getContext('2d');
+  const accentColor = cssToken('--accent', '#d9ef8b');
+  const rightEyeColor = cssToken('--eye-right', '#b8c8ff');
+  const scrimColor = cssToken('--editor-scrim', 'rgba(0, 0, 0, 0.6)');
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(source, 0, 0, w, h);
-  ctx.fillStyle = '#0009';
+  ctx.fillStyle = scrimColor;
   ctx.fillRect(0, 0, w, h);
   const [x1, y1, x2, y2] = draftFocus;
   const x = x1 * w, y = y1 * h, bw = (x2 - x1) * w, bh = (y2 - y1) * h;
@@ -719,13 +732,13 @@ function drawEditor() {
     ctx.drawImage(source, 0, 0, w, h);
     ctx.restore();
   }
-  ctx.strokeStyle = '#d9ef8b';
+  ctx.strokeStyle = accentColor;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x, y, bw, bh);
   for (let i = 0; i < 4; i += 2) {
     if (draftEyes[i] < 0) continue;
     const ex = draftEyes[i] * w, ey = draftEyes[i + 1] * h;
-    ctx.strokeStyle = i ? '#b8c8ff' : '#d9ef8b';
+    ctx.strokeStyle = i ? rightEyeColor : accentColor;
     ctx.beginPath();
     ctx.arc(ex, ey, 7, 0, Math.PI * 2);
     ctx.moveTo(ex - 11, ey);
@@ -816,6 +829,7 @@ $('focus').addEventListener('click', () => {
   draftFocus = [...focus]; draftEyes = [...eyes];
   resetUndo = null;
   $('undo-focus').hidden = true;
+  $('toast').classList.remove('visible');
   const canvas2d = renderer?.mode === 'CANVAS 2D';
   document.querySelectorAll('[data-tool="left"], [data-tool="right"]').forEach(b => { b.hidden = canvas2d; });
   $('clear-eyes').hidden = canvas2d;
@@ -864,6 +878,8 @@ editorCanvas.addEventListener('pointermove', event => {
 });
 editorCanvas.addEventListener('pointerup', () => { drawing = false; });
 editorCanvas.addEventListener('pointercancel', () => { drawing = false; });
+editorCanvas.addEventListener('lostpointercapture', () => { drawing = false; });
+$('focus-dialog').addEventListener('close', () => { drawing = false; });
 $('save-focus').addEventListener('click', () => {
   const valid = normalizeRect(draftFocus);
   if (!valid) { notify('Draw a larger box around the complete head.'); return; }
@@ -888,6 +904,7 @@ function applySamplePortrait() {
 $('demo').addEventListener('click', () => {
   if (recording) return;
   if (!isDemoSource) {
+    $('toast').classList.remove('visible');
     $('confirm-dialog').showModal();
     return;
   }
@@ -900,7 +917,10 @@ $('confirm-sample').addEventListener('click', () => {
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
     settings[name] = Number($(name).value);
-    if (name === 'density') $('spell-detail-note').hidden = true;
+    if (name === 'density') {
+      preSpellDensity = null;
+      $('spell-detail-note').hidden = true;
+    }
     syncControls(); persist(); dirty = true;
     if (name === 'density') { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 100); }
   });
@@ -914,11 +934,21 @@ $('ramp').addEventListener('change', () => {
     if ($('words').value !== settings.words) $('words').value = settings.words;
   }
   if (next === 'spell' && settings.density > 160) {
+    preSpellDensity = settings.density;
     settings.density = 140;
     $('density').value = settings.density;
     $('density').setAttribute('aria-valuetext', sliderValueText('density', settings.density));
     $('density-value').textContent = settings.density;
     $('spell-detail-note').hidden = false;
+    clearTimeout(rebuildTimer);
+    rebuild();
+  } else if (next !== 'spell' && preSpellDensity !== null) {
+    settings.density = preSpellDensity;
+    preSpellDensity = null;
+    $('density').value = settings.density;
+    $('density').setAttribute('aria-valuetext', sliderValueText('density', settings.density));
+    $('density-value').textContent = settings.density;
+    $('spell-detail-note').hidden = true;
     clearTimeout(rebuildTimer);
     rebuild();
   } else {
@@ -999,7 +1029,7 @@ document.addEventListener('pointerdown', event => {
     toggleInfoPopover(false);
   }
 });
-$('shortcuts-btn').addEventListener('click', () => { toggleInfoPopover(false); $('shortcuts-dialog').showModal(); });
+$('shortcuts-btn').addEventListener('click', () => { toggleInfoPopover(false); $('toast').classList.remove('visible'); $('shortcuts-dialog').showModal(); });
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
 $('mobile-webcam').addEventListener('click', () => $('webcam').click());
