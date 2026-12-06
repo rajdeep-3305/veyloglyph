@@ -19,9 +19,9 @@ export const DEFAULTS = {
   zoom: true, motion: true, blink: true, interaction: true,
 };
 
-export const PROJECT_VERSION = 1;
 export const WORD_LIMIT = 120;
 export const GLYPH_LIMIT = 28;
+export const SPELL_LIMIT = 100;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const smooth = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
@@ -82,6 +82,29 @@ export function rankGlyphs(glyphs, measure) {
   return items.map(item => item.glyph).join('');
 }
 
+export function encodeLook(settings) {
+  const json = JSON.stringify(validateSettings(settings));
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeLook(value) {
+  if (typeof value !== 'string' || value.length < 8 || value.length > 4000) return null;
+  try {
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes));
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (!['density', 'exposure', 'contrast', 'ramp', 'theme', 'words', 'zoom', 'motion', 'blink', 'interaction'].some(key => key in parsed)) return null;
+    return validateSettings(parsed);
+  } catch {
+    return null;
+  }
+}
+
 export function validateSettings(values = {}) {
   if (!values || typeof values !== 'object') values = {};
   const out = { ...DEFAULTS };
@@ -90,7 +113,7 @@ export function validateSettings(values = {}) {
   }
   out.density = Math.round(out.density / 20) * 20;
   out.words = sanitizeWords(values.words);
-  if ((values.ramp === 'words') && collectGlyphs(out.words).length >= 2) out.ramp = values.ramp;
+  if ((values.ramp === 'words' || values.ramp === 'spell') && collectGlyphs(out.words).length >= 2) out.ramp = values.ramp;
   else if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
   if (Object.hasOwn(THEMES, values.theme)) out.theme = values.theme;
   for (const key of ['zoom', 'motion', 'blink', 'interaction']) {
