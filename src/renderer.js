@@ -196,6 +196,46 @@ class GPURenderer {
   }
 }
 
-export function createRenderer(canvas) {
-  return new GPURenderer(canvas);
+class CanvasRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.mode = 'CANVAS 2D';
+  }
+  setScene(scene) { this.scene = scene; }
+  render(state) {
+    const ctx = this.ctx, s = this.scene;
+    if (!s) return;
+    const dpr = this.canvas.width / state.width;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#080a09';
+    ctx.fillRect(0, 0, state.width, state.height);
+    const fontSize = s.ch * state.camera.scale * 0.94;
+    ctx.font = `500 ${fontSize}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const ramp = RAMPS[state.settings.ramp], tint = THEMES[state.settings.theme];
+    for (let i = 0; i < s.cells.length; i += 7) {
+      const [x, y, original, seed, r, g, b] = s.cells.subarray(i, i + 7);
+      let light = clamp(Math.pow(clamp((original - 0.5) * state.settings.contrast + 0.5), 0.88) * state.settings.exposure);
+      const reveal = state.intro ? smooth((state.time - y / s.height * 2.65 - seed * 0.4) / 0.65) : 1;
+      light *= reveal;
+      if (light < 0.025) continue;
+      let px = x * state.camera.scale + state.camera.x;
+      let py = y * state.camera.scale + state.camera.y - (1 - reveal) * (90 + seed * 60);
+      const dx = px - state.pointer[0], dy = py - state.pointer[1], distance = Math.hypot(dx, dy);
+      const force = Math.pow(Math.max(0, 1 - distance / 95), 2) * state.pointer[2] * 2;
+      px += dx / Math.max(distance, 1) * force;
+      py += dy / Math.max(distance, 1) * force;
+      if (px < -fontSize || px > state.width + fontSize || py < -fontSize || py > state.height + fontSize) continue;
+      const color = state.settings.theme === 'original' ? [r, g, b] : tint;
+      ctx.fillStyle = `rgb(${color.map(v => Math.round(v * (0.28 + 0.72 * light) * 255)).join(',')})`;
+      ctx.fillText(ramp[Math.round(light * (ramp.length - 1))], px, py);
+    }
+  }
+}
+
+export function createRenderer(canvas, forceCanvas = false) {
+  const gl = !forceCanvas && canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  return gl ? new GPURenderer(canvas, gl) : new CanvasRenderer(canvas);
 }
