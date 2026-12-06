@@ -376,7 +376,7 @@ function getExportSurface(w, h, transparent = false) {
 function draw() {
   if (!scene || !renderer || contextLost) return;
   renderer.render(state());
-  $('phase').textContent = time < 3.7 && intro ? '01 / Becoming' : settings.zoom && time < 8.7 ? '02 / Finding focus' : '03 / A quiet presence';
+  $('phase').textContent = time < 3.7 && intro ? 'Becoming' : settings.zoom && time < 8.7 ? 'Finding focus' : 'A quiet presence';
   dirty = false;
 }
 
@@ -441,7 +441,7 @@ function resetStageIdle() {
   stage.classList.remove('stage-idle');
   clearTimeout(stageIdleTimer);
   if (source) stageIdleTimer = setTimeout(() => {
-    if (!paused ) stage.classList.add('stage-idle');
+    if (!paused && $('info-popover').hidden) stage.classList.add('stage-idle');
   }, 2500);
 }
 
@@ -905,7 +905,17 @@ function toggleInfoPopover(force) {
   if (open) resetStageIdle();
 }
 
-$('shortcuts-btn').addEventListener('click', () => { $('shortcuts-dialog').showModal(); });
+$('info-btn').addEventListener('click', event => {
+  event.stopPropagation();
+  toggleInfoPopover();
+});
+document.addEventListener('pointerdown', event => {
+  const popover = $('info-popover');
+  if (!popover.hidden && !popover.contains(event.target) && event.target !== $('info-btn') && !$('info-btn').contains(event.target)) {
+    toggleInfoPopover(false);
+  }
+});
+$('shortcuts-btn').addEventListener('click', () => { toggleInfoPopover(false); $('shortcuts-dialog').showModal(); });
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
 $('mobile-webcam').addEventListener('click', () => $('webcam').click());
@@ -931,6 +941,11 @@ canvas.addEventListener('pointerup', event => { if (event.pointerType !== 'mouse
 canvas.addEventListener('pointercancel', leave);
 window.addEventListener('blur', leave);
 window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('info-popover').hidden) {
+    toggleInfoPopover(false);
+    $('info-btn').focus();
+    return;
+  }
   if (recording || event.metaKey || event.ctrlKey || event.altKey) return;
   if (document.querySelector('dialog[open]') || event.target?.closest?.('button, a, input, select, textarea, label, dialog')) return;
   if (event.code === 'Space') { event.preventDefault(); $('pause').click(); }

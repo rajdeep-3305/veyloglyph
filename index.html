@@ -55,13 +55,13 @@
 
       <div class="stage-top">
         <div class="stage-telemetry" aria-live="off">
-          <span id="render-mode">INITIALIZING</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span id="cell-count">—</span>
-          <span class="sep" aria-hidden="true">·</span>
           <span id="phase">Preparing portrait</span>
         </div>
         <div class="stage-top-right">
+          <button class="stage-pill" id="info-btn" title="Portrait technical details" aria-label="Portrait details" aria-controls="info-popover" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.5v3.5"/><circle cx="8" cy="5.1" r=".6" fill="currentColor" stroke="none"/></svg>
+            <span>Info</span>
+          </button>
           <button class="stage-pill" id="shortcuts-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M6.4 6.2a1.7 1.7 0 0 1 3.2.7c0 1.1-1.6 1.4-1.6 2.5"/><circle cx="8" cy="11.8" r=".6" fill="currentColor" stroke="none"/></svg>
             <span>Shortcuts</span>
@@ -70,6 +70,12 @@
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3H13v3.5M6.5 13H3V9.5M13 3 9 7M3 13l4-4"/></svg>
             <span>Expand</span>
           </button>
+          <div class="stage-popover" id="info-popover" role="region" aria-label="Render details" hidden>
+            <dl class="info-list">
+              <div><dt>Engine</dt><dd id="render-mode">INITIALIZING</dd></div>
+              <div><dt>Density</dt><dd id="cell-count">—</dd></div>
+            </dl>
+          </div>
         </div>
       </div>
 
