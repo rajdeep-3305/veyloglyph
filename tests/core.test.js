@@ -147,3 +147,34 @@ test('look links round-trip style and never carry a photo', () => {
   assert.equal(decodeLook(encodeLook({ ramp: 'spell', words: '你好世界' })).words, '你好世界');
 });
 
+test('loop blink rests at both endpoints and stays bounded', () => {
+  assert.equal(loopBlink(0), 0);
+  assert.equal(loopBlink(1), 0);
+  for (let p = 0; p <= 1; p += 0.01) assert(loopBlink(p) >= 0 && loopBlink(p) <= 1);
+});
+
+test('project files round-trip and reject malformed or oversized data', () => {
+  const image = 'data:image/png;base64,iVBORw0KGgo=';
+  const project = validateProject({
+    app: 'veyloglyph', version: PROJECT_VERSION, name: '  A portrait\u0000  ',
+    image, focus: [0.9, 0.8, 0.1, 0.2], eyes: [0.4, 0.5, -1, 2],
+    settings: { ramp: 'words', words: 'hello', density: 999 },
+  });
+  assert.equal(project.name, 'A portrait');
+  assert.deepEqual(project.focus, [0.1, 0.2, 0.9, 0.8]);
+  assert.deepEqual(project.eyes, [0.4, 0.5, -1, 1]);
+  assert.equal(project.settings.ramp, 'words');
+  assert.equal(project.settings.density, 360);
+  const spellProject = validateProject({
+    app: 'veyloglyph', version: PROJECT_VERSION, name: 'Spell', image,
+    focus: [0, 0, 1, 1], settings: { ramp: 'spell', words: 'Stay curious' },
+  });
+  assert.equal(spellProject.settings.ramp, 'spell');
+  assert.equal(spellProject.settings.words, 'Stay curious');
+  assert.equal(validateProject(null), null);
+  assert.equal(validateProject({ app: 'other', version: 1, image, focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 2, image, focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image: 'https://example.com/a.png', focus: [0, 0, 1, 1] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image, focus: [0, 0, 0.01, 0.01] }), null);
+  assert.equal(validateProject({ app: 'veyloglyph', version: 1, image: 'data:image/png;base64,' + 'A'.repeat(16_000_001), focus: [0, 0, 1, 1] }), null);
+});
