@@ -53,3 +53,54 @@ export function blinkAt(time) {
   return 1 - smooth((t - 0.13) / 0.27);
 }
 
+export function validateSettings(values = {}) {
+  if (!values || typeof values !== 'object') values = {};
+  const out = { ...DEFAULTS };
+  for (const [key, min, max] of [['density', 120, 360], ['exposure', 0.6, 1.8], ['contrast', 0.6, 1.6]]) {
+    if (Number.isFinite(values[key])) out[key] = clamp(values[key], min, max);
+  }
+  out.density = Math.round(out.density / 20) * 20;
+  if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
+  if (Object.hasOwn(THEMES, values.theme)) out.theme = values.theme;
+  for (const key of ['zoom', 'motion', 'blink', 'interaction']) {
+    if (typeof values[key] === 'boolean') out[key] = values[key];
+  }
+  return out;
+}
+
+export function samplePixels(data, width, height, columns) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || data.length !== width * height * 4) {
+    throw new Error('Invalid image dimensions or pixel buffer.');
+  }
+  if (!Number.isFinite(columns) || columns < 1) throw new Error('Invalid character density.');
+  // Extreme panoramas and narrow scans must not allocate millions of cells.
+  columns = Math.max(1, Math.min(360, Math.round(columns), Math.floor(Math.sqrt(120_000 / (height / width * 0.64)))));
+  const rows = Math.max(1, Math.round(columns * height / width * 0.64));
+  const cw = width / columns, ch = height / rows;
+  const luminances = [];
+  for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3] > 30) luminances.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+  }
+  luminances.sort((a, b) => a - b);
+  let low = luminances[Math.floor(luminances.length * 0.01)] ?? 0;
+  let high = luminances[Math.floor(luminances.length * 0.995)] ?? 255;
+  if (high - low < 8) { low = 0; high = 255; }
+  const span = Math.max(50, high - low);
+  const result = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
+    const x0 = Math.floor(col * cw), x1 = Math.min(width, Math.max(x0 + 1, Math.ceil((col + 1) * cw)));
+    const y0 = Math.floor(row * ch), y1 = Math.min(height, Math.max(y0 + 1, Math.ceil((row + 1) * ch)));
+    let red = 0, green = 0, blue = 0, alpha = 0, samples = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * width + x) * 4, a = data[i + 3] / 255;
+      red += data[i] * a; green += data[i + 1] * a; blue += data[i + 2] * a;
+      alpha += a; samples++;
+    }
+    if (alpha / samples < 0.25) continue;
+    red /= alpha; green /= alpha; blue /= alpha;
+    const lum = clamp((0.2126 * red + 0.7152 * green + 0.0722 * blue - low) / span);
+    result.push((col + 0.5) * cw, (row + 0.5) * ch, lum, hash(col + row * columns), red / 255, green / 255, blue / 255);
+  }
+  return { cells: new Float32Array(result), count: result.length / 7, cw, ch, width, height };
+}
