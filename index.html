@@ -227,6 +227,56 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <dialog id="focus-dialog" aria-labelledby="focus-dialog-title">
+    <form method="dialog" class="editor">
+      <div class="editor-heading">
+        <h2 id="focus-dialog-title">Keep the person in focus</h2>
+        <button class="icon-button" value="cancel" aria-label="Close framing editor">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <p>Draw a box around the complete head, including hair and chin. Optionally mark each eye for blinking.</p>
+      <div class="editor-tools" role="group" aria-label="Framing editor tool">
+        <button type="button" class="selected" data-tool="frame" aria-pressed="true">Frame</button>
+        <button type="button" data-tool="left" aria-pressed="false">Left eye</button>
+        <button type="button" data-tool="right" aria-pressed="false">Right eye</button>
+        <button type="button" id="reset-focus">Full photo</button>
+        <button type="button" id="clear-eyes">No eye animation</button>
+      </div>
+      <canvas id="focus-canvas" role="img" aria-label="Draw the framing rectangle or tap to mark an eye"></canvas>
+      <p class="hint" id="editor-instruction">Drag from one corner of the head to the opposite corner.</p>
+      <div class="editor-actions">
+        <button class="button secondary" value="cancel">Cancel</button>
+        <button type="button" class="button primary" id="save-focus">
+          <span>Use this framing</span>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="shortcuts-dialog" aria-labelledby="shortcuts-dialog-title">
+    <form method="dialog" class="editor">
+      <div class="editor-heading">
+        <h2 id="shortcuts-dialog-title">Keyboard &amp; pointer controls</h2>
+        <button class="icon-button" aria-label="Close shortcuts">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <table class="shortcuts-table">
+        <tbody>
+          <tr><td>Space</td><td>Pause or resume animation</td></tr>
+          <tr><td>R</td><td>Replay the introduction</td></tr>
+          <tr><td>F</td><td>Enter or leave fullscreen</td></tr>
+          <tr><td>?</td><td>Show this panel</td></tr>
+          <tr><td>Pointer move</td><td>Gently push nearby characters</td></tr>
+          <tr><td>Click / tap</td><td>Send a ripple through the portrait</td></tr>
+          <tr><td>Drag file</td><td>Drop a photo or project JSON onto the stage</td></tr>
+        </tbody>
+      </table>
+    </form>
+  </dialog>
+
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>
