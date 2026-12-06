@@ -43,8 +43,8 @@
       </span>
     </a>
     <p class="header-note">On-device processing · Nothing leaves your browser</p>
-    <button class="button primary" id="export">
-      <span>Export PNG</span>
+    <button class="button primary" id="export" aria-controls="export-disclosure" aria-expanded="false">
+      <span>Export</span>
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
     </button>
   </header>
@@ -195,6 +195,10 @@
                 </select>
               </div>
               <label class="toggle"><span>Transparent PNG</span><input type="checkbox" id="transparent"><span class="switch"></span></label>
+              <button class="button primary full" id="export-now">
+                <span>Export PNG</span>
+                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg>
+              </button>
             </div>
 
             <div class="export-sub-group">

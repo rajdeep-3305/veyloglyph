@@ -423,10 +423,18 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+function openExportSection() {
+  const disclosure = $('export-disclosure');
+  disclosure.open = true;
+  $('export').setAttribute('aria-expanded', 'true');
+  disclosure.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+  requestAnimationFrame(() => $('export-now').focus({ preventScroll: true }));
+}
+
 async function exportImage() {
   if (!scene || exportBusy || recording || contextLost) return;
   exportBusy = true;
-  $('export').disabled = true;
+  $('export-now').disabled = true;
   try {
     const [w, h] = exportDimensions();
     const target = getExportSurface(w, h, exportPrefs.transparent);
@@ -438,7 +446,7 @@ async function exportImage() {
       ? 'Transparent PNG exported. Interface not included.'
       : 'Image exported as PNG. Interface not included.');
   } catch (error) { notify(error.message); }
-  finally { exportBusy = false; $('export').disabled = false; }
+  finally { exportBusy = false; $('export-now').disabled = false; }
 }
 
 function saveProject() {
@@ -519,7 +527,7 @@ async function openProject(file) {
 }
 
 const RECORDING_LOCK_IDS = [
-  'export', 'save-project', 'open-project', 'copy-look', 'export-size', 'loop-length',
+  'export-now', 'save-project', 'open-project', 'copy-look', 'export-size', 'loop-length',
   'transparent', 'webcam', 'demo', 'focus', 'density', 'exposure', 'contrast', 'ramp',
   'words', 'zoom', 'motion', 'blink', 'interaction', 'pause', 'replay', 'fullscreen',
 ];
@@ -849,7 +857,11 @@ stage.addEventListener('pointerdown', resetStageIdle);
 $('shortcuts-btn').addEventListener('click', () => $('shortcuts-dialog').showModal());
 $('pause').addEventListener('click', () => { if (recording) return; paused = !paused; if (!paused) resetStageIdle(); dirty = true; syncControls(); });
 $('replay').addEventListener('click', () => { if (!recording) replay(); });
-$('export').addEventListener('click', exportImage);
+$('export').addEventListener('click', openExportSection);
+$('export-now').addEventListener('click', exportImage);
+$('export-disclosure').addEventListener('toggle', () => {
+  $('export').setAttribute('aria-expanded', String($('export-disclosure').open));
+});
 $('fullscreen').addEventListener('click', () => { if (!recording) fullscreen(); });
 canvas.addEventListener('pointermove', move);
 canvas.addEventListener('pointerleave', leave);
