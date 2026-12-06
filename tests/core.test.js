@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { framing, normalizeRect, validateSettings, samplePixels, blinkAt, RAMPS, DEFAULTS } from '../src/core.js';
+import { framing, normalizeRect, validateSettings, validateProject, samplePixels, blinkAt, loopBlink, collectGlyphs, rankGlyphs, sanitizeWords, encodeLook, decodeLook, PROJECT_VERSION, RAMPS, DEFAULTS } from '../src/core.js';
 
 test('framing keeps the full head inside every intermediate camera view', () => {
   const focus = [0.02, 0, 0.66, 0.66];
@@ -35,6 +35,7 @@ test('stored preferences cannot introduce invalid rendering values', () => {
   assert.deepEqual(validateSettings('invalid'), DEFAULTS);
   const result = validateSettings({ density: 999, exposure: NaN, contrast: -1, theme: '__proto__', ramp: 'missing', motion: 'yes' });
   assert.equal(result.density, 360);
+  assert.equal(validateSettings({ density: 1 }).density, 60);
   assert.equal(result.exposure, DEFAULTS.exposure);
   assert.equal(result.contrast, 0.6);
   assert.equal(result.theme, 'silver');
@@ -73,6 +74,24 @@ test('extremely narrow images have a bounded cell count', () => {
   assert(result.cells.length <= 120_360 * 7);
 });
 
+test('sampling normalizes luminance percentiles across dynamic range', () => {
+  const w = 20, h = 20;
+  const data = new Uint8ClampedArray(4 * w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const v = y < 10 ? 40 : 200;
+    data[i] = data[i + 1] = data[i + 2] = v;
+    data[i + 3] = 255;
+  }
+  data[0] = data[1] = data[2] = 0;
+  data[(w * (h - 1)) * 4] = data[(w * (h - 1)) * 4 + 1] = data[(w * (h - 1)) * 4 + 2] = 255;
+  const scene = samplePixels(data, w, h, 10);
+  const lums = [];
+  for (let i = 2; i < scene.cells.length; i += 7) lums.push(scene.cells[i]);
+  assert(Math.min(...lums) <= 0.05);
+  assert(Math.max(...lums) >= 0.95);
+});
+
 test('invalid pixel buffers and densities are rejected', () => {
   assert.throws(() => samplePixels(new Uint8Array(4), 0, 0, 260));
   assert.throws(() => samplePixels(new Uint8Array(4), 1, 1, Infinity));
@@ -90,3 +109,14 @@ test('glyph ramps begin with transparent space and contain usable characters', (
     assert(ramp.length >= 3);
   }
 });
+
+test('word alphabets are unique, safe, bounded, and ordered by ink', () => {
+  assert.equal(sanitizeWords('  a\u0000b\nc  '), '  ab\nc  ');
+  assert.equal(sanitizeWords('x'.repeat(500)).length, 120);
+  assert.equal(collectGlyphs('a a b c b'), 'abc');
+  assert.equal(collectGlyphs('a b c d e', 3), 'abc');
+  assert.equal(collectGlyphs('   '), '');
+  assert.equal(rankGlyphs('abc', glyph => ({ a: 3, b: 1, c: 2 })[glyph]), 'bca');
+  assert.equal(rankGlyphs('abc', () => 1), 'abc');
+});
+

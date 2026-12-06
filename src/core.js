@@ -15,9 +15,13 @@ export const THEMES = {
 
 export const DEFAULTS = {
   density: 260, exposure: 1.15, contrast: 1.05,
-  ramp: 'classic', theme: 'silver',
+  ramp: 'classic', theme: 'silver', words: '',
   zoom: true, motion: true, blink: true, interaction: true,
 };
+
+export const PROJECT_VERSION = 1;
+export const WORD_LIMIT = 120;
+export const GLYPH_LIMIT = 28;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const smooth = (v) => { const t = clamp(v); return t * t * (3 - 2 * t); };
@@ -53,14 +57,41 @@ export function blinkAt(time) {
   return 1 - smooth((t - 0.13) / 0.27);
 }
 
+export function sanitizeWords(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.normalize('NFC').replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/g, '');
+  return Array.from(clean).slice(0, WORD_LIMIT).join('');
+}
+
+export function collectGlyphs(text, limit = GLYPH_LIMIT) {
+  if (typeof text !== 'string') return '';
+  const seen = new Set();
+  const glyphs = [];
+  for (const glyph of text.normalize('NFC')) {
+    if (glyphs.length >= limit) break;
+    if (/\s/.test(glyph) || seen.has(glyph)) continue;
+    seen.add(glyph);
+    glyphs.push(glyph);
+  }
+  return glyphs.join('');
+}
+
+export function rankGlyphs(glyphs, measure) {
+  const items = [...glyphs].map((glyph, index) => ({ glyph, index, ink: measure(glyph) }));
+  items.sort((a, b) => a.ink - b.ink || a.index - b.index);
+  return items.map(item => item.glyph).join('');
+}
+
 export function validateSettings(values = {}) {
   if (!values || typeof values !== 'object') values = {};
   const out = { ...DEFAULTS };
-  for (const [key, min, max] of [['density', 120, 360], ['exposure', 0.6, 1.8], ['contrast', 0.6, 1.6]]) {
+  for (const [key, min, max] of [['density', 60, 360], ['exposure', 0.6, 1.8], ['contrast', 0.6, 1.6]]) {
     if (Number.isFinite(values[key])) out[key] = clamp(values[key], min, max);
   }
   out.density = Math.round(out.density / 20) * 20;
-  if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
+  out.words = sanitizeWords(values.words);
+  if ((values.ramp === 'words') && collectGlyphs(out.words).length >= 2) out.ramp = values.ramp;
+  else if (Object.hasOwn(RAMPS, values.ramp)) out.ramp = values.ramp;
   if (Object.hasOwn(THEMES, values.theme)) out.theme = values.theme;
   for (const key of ['zoom', 'motion', 'blink', 'interaction']) {
     if (typeof values[key] === 'boolean') out[key] = values[key];
@@ -75,19 +106,32 @@ export function samplePixels(data, width, height, columns) {
   if (!Number.isFinite(columns) || columns < 1) throw new Error('Invalid character density.');
   // Extreme panoramas and narrow scans must not allocate millions of cells.
   columns = Math.max(1, Math.min(360, Math.round(columns), Math.floor(Math.sqrt(120_000 / (height / width * 0.64)))));
-  const rows = Math.max(1, Math.round(columns * height / width * 0.64));
+  const rows = Math.max(1, Math.min(120_000, Math.round(columns * height / width * 0.64)));
   const cw = width / columns, ch = height / rows;
-  const luminances = [];
+  const histogram = new Uint32Array(256);
+  let total = 0;
   for (let y = 0; y < height; y += 2) for (let x = 0; x < width; x += 2) {
     const i = (y * width + x) * 4;
-    if (data[i + 3] > 30) luminances.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+    if (data[i + 3] > 30) {
+      histogram[Math.min(255, Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]))]++;
+      total++;
+    }
   }
-  luminances.sort((a, b) => a - b);
-  let low = luminances[Math.floor(luminances.length * 0.01)] ?? 0;
-  let high = luminances[Math.floor(luminances.length * 0.995)] ?? 255;
+  let low = 0, high = 255;
+  if (total > 0) {
+    const lowTarget = Math.floor(total * 0.01);
+    const highTarget = Math.floor(total * 0.995);
+    let seen = 0, foundLow = false;
+    for (let bin = 0; bin < 256; bin++) {
+      seen += histogram[bin];
+      if (!foundLow && seen > lowTarget) { low = bin; foundLow = true; }
+      if (seen > highTarget) { high = bin; break; }
+    }
+  }
   if (high - low < 8) { low = 0; high = 255; }
   const span = Math.max(50, high - low);
-  const result = [];
+  const buffer = new Float32Array(columns * rows * 7);
+  let offset = 0;
   for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
     const x0 = Math.floor(col * cw), x1 = Math.min(width, Math.max(x0 + 1, Math.ceil((col + 1) * cw)));
     const y0 = Math.floor(row * ch), y1 = Math.min(height, Math.max(y0 + 1, Math.ceil((row + 1) * ch)));
@@ -100,7 +144,14 @@ export function samplePixels(data, width, height, columns) {
     if (alpha / samples < 0.25) continue;
     red /= alpha; green /= alpha; blue /= alpha;
     const lum = clamp((0.2126 * red + 0.7152 * green + 0.0722 * blue - low) / span);
-    result.push((col + 0.5) * cw, (row + 0.5) * ch, lum, hash(col + row * columns), red / 255, green / 255, blue / 255);
+    buffer[offset++] = (col + 0.5) * cw;
+    buffer[offset++] = (row + 0.5) * ch;
+    buffer[offset++] = lum;
+    buffer[offset++] = hash(col + row * columns);
+    buffer[offset++] = red / 255;
+    buffer[offset++] = green / 255;
+    buffer[offset++] = blue / 255;
   }
-  return { cells: new Float32Array(result), count: result.length / 7, cw, ch, width, height };
+  const cells = offset === buffer.length ? buffer : buffer.slice(0, offset);
+  return { cells, count: offset / 7, cw, ch, width, height };
 }
