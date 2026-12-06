@@ -872,3 +872,58 @@ dialog::backdrop {
 
 .stage:fullscreen { width: 100vw; height: 100dvh; min-height: 0; }
 
+/* Responsive Breakpoints */
+@media (max-width: 960px) {
+  .header-note { display: none; }
+  .masthead {
+    height: 64px;
+    padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+  }
+  .studio {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    min-height: calc(100dvh - 64px);
+  }
+  .stage {
+    height: calc(100dvh - 64px);
+    min-height: 520px;
+  }
+  .panel {
+    max-height: calc(100dvh - 64px);
+    padding: 6px 18px 18px;
+  }
+  .stage-top { left: 16px; right: 16px; }
+}
+
+@media (max-width: 640px) {
+  .masthead { height: 62px; padding: 0 16px; }
+  .brand-sub { display: none; }
+  .brand-mark { font-size: 32px; }
+  .masthead > .button { min-height: 36px; padding: 8px 12px; }
+  .studio { display: block; }
+  .stage { height: 68dvh; min-height: 400px; max-height: 760px; }
+  .stage-top { top: 12px; left: 12px; right: 12px; gap: 8px; }
+  .stage-telemetry { min-width: 0; max-width: calc(100% - 92px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 6px 10px; }
+  .stage-telemetry #render-mode, .stage-telemetry .sep:first-of-type { display: none; }
+  .stage-pill span { display: none; }
+  .panel {
+    max-height: none;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 8px 18px max(24px, env(safe-area-inset-bottom));
+  }
+  .words-field { font-size: 14px; }
+  dialog { padding: 18px; }
+  #focus-canvas { max-height: 38dvh; }
+}
+
+@media (max-height: 700px) {
+  dialog { padding: 18px; }
+  #focus-canvas { max-height: 36dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
