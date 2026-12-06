@@ -111,7 +111,7 @@
         <div class="section-heading">
           <h2>Source</h2>
           <div class="source-actions-top">
-            <button class="text-button" id="demo">Reset photo</button>
+            <button class="text-button" id="demo">Sample portrait</button>
           </div>
         </div>
         <div class="source-upload-row">
@@ -131,10 +131,11 @@
           </button>
         </div>
         <input type="file" id="upload" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
-        <button class="button secondary full" id="focus">
+        <button class="button secondary full" id="focus" aria-describedby="focus-status">
           <span>Adjust framing &amp; eyes</span>
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2v9.5H14M2 4.5h9.5V14"/></svg>
         </button>
+        <p class="focus-status" id="focus-status">Custom frame · Eyes marked</p>
         <p class="hint">JPG, PNG, WebP or AVIF up to 20 MB. Processed locally.</p>
       </section>
 
@@ -189,6 +190,7 @@
             <label class="toggle"><span>Slow camera</span><input type="checkbox" id="zoom" checked><span class="switch"></span></label>
             <label class="toggle"><span>Organic drift</span><input type="checkbox" id="motion" checked><span class="switch"></span></label>
             <label class="toggle"><span>Natural blinking</span><input type="checkbox" id="blink" checked><span class="switch"></span></label>
+            <p class="hint inline-note" id="blink-status" hidden>Mark eyes in Source so blinking animates.</p>
             <label class="toggle"><span>Respond to touch</span><input type="checkbox" id="interaction" checked><span class="switch"></span></label>
           </div>
         </details>
@@ -348,6 +350,22 @@
           <tr><td>Drag file</td><td>Drop a photo or project JSON onto the stage</td></tr>
         </tbody>
       </table>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" role="alertdialog" aria-labelledby="confirm-dialog-title">
+    <form method="dialog" class="editor confirm-dialog">
+      <div class="editor-heading">
+        <h2 id="confirm-dialog-title">Use sample portrait?</h2>
+        <button class="icon-button" value="cancel" aria-label="Close confirmation">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <p id="confirm-dialog-message">Your current custom photo, framing, and eye markers will be discarded.</p>
+      <div class="editor-actions">
+        <button class="button secondary" value="cancel">Keep photo</button>
+        <button type="button" class="button primary" id="confirm-sample">Use sample portrait</button>
+      </div>
     </form>
   </dialog>
 

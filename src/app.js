@@ -32,7 +32,7 @@ try {
 } catch {}
 
 let renderer;
-let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait';
+let source = null, scene = null, sourceVersion = 0, sourceName = 'The first portrait', isDemoSource = true;
 let focus = [0.02, 0, 0.66, 0.66], eyes = [134 / 640, 208 / 640, 229 / 640, 207 / 640];
 let time = reducedMotion ? 10 : 0, paused = false, intro = !reducedMotion, dirty = true;
 let last = performance.now(), width = 1, height = 1;
@@ -109,6 +109,25 @@ function syncWordBox() {
   status.classList.toggle('is-warning', warning);
 }
 
+function isFullFrameRect(rect) {
+  return rect[0] <= 0.01 && rect[1] <= 0.01 && rect[2] >= 0.99 && rect[3] >= 0.99;
+}
+
+function hasMarkedEyes(list) {
+  return list[0] >= 0 || list[2] >= 0;
+}
+
+function syncFocusStatus() {
+  const full = isFullFrameRect(focus);
+  const frameText = full ? 'Full frame' : 'Custom frame';
+  const canvas2d = renderer?.mode === 'CANVAS 2D';
+  const eyeActive = hasMarkedEyes(eyes);
+  $('focus-status').textContent = canvas2d
+    ? `${frameText} · Eyes N/A in Canvas 2D`
+    : `${frameText} · ${eyeActive ? 'Eyes marked' : 'No eyes'}`;
+  $('blink-status').hidden = canvas2d || eyeActive || !settings.blink;
+}
+
 function syncControls() {
   for (const name of ['density', 'exposure', 'contrast']) {
     $(name).value = settings[name];
@@ -120,6 +139,7 @@ function syncControls() {
   syncWordBox();
   updateWordCount();
   for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).checked = settings[name];
+  syncFocusStatus();
   document.querySelectorAll('[data-theme]').forEach(button => {
     const active = button.dataset.theme === settings.theme;
     button.classList.toggle('selected', active);
@@ -184,9 +204,11 @@ async function loadPhoto(url, name, options = {}) {
     next.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0, next.width, next.height);
     source = next;
     sourceName = name;
+    isDemoSource = demo;
     focus = (savedFocus && normalizeRect(savedFocus)) || (demo ? [0.02, 0, 0.66, 0.66] : [0, 0, 1, 1]);
     eyes = Array.isArray(savedEyes) && savedEyes.length === 4 ? savedEyes : demo ? [134 / 640, 208 / 640, 229 / 640, 207 / 640] : [-1, -1, -1, -1];
-      $('thumbnail').src = source.toDataURL('image/png');
+    syncFocusStatus();
+    $('thumbnail').src = source.toDataURL('image/png');
     $('source-name').textContent = name;
     $('source-size').textContent = `${image.naturalWidth} × ${image.naturalHeight} · on-device`;
     rebuild();
@@ -273,9 +295,11 @@ async function startWebcam() {
         clearTimeout(rebuildTimer);
         source = camCanvas;
         sourceName = 'Live camera';
+        isDemoSource = false;
         focus = [0, 0, 1, 1];
         eyes = [-1, -1, -1, -1];
-              $('thumbnail').src = camCanvas.toDataURL('image/png');
+        syncFocusStatus();
+        $('thumbnail').src = camCanvas.toDataURL('image/png');
         $('source-name').textContent = sourceName;
         $('source-size').textContent = `${video.videoWidth} × ${video.videoHeight} · live`;
         rebuild();
@@ -845,6 +869,7 @@ $('save-focus').addEventListener('click', () => {
   if (!valid) { notify('Draw a larger box around the complete head.'); return; }
   focus = valid; eyes = [...draftEyes];
   $('focus-dialog').close();
+  syncFocusStatus();
   dirty = true;
   notify('Framing updated. The whole head stays inside the canvas.');
 });
@@ -854,7 +879,24 @@ $('upload').addEventListener('change', event => { chooseFile(event.target.files[
 document.querySelector('.source-card').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('upload').click(); }
 });
-$('demo').addEventListener('click', () => { if (!recording) { stopWebcam(); loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true }); } });
+function applySamplePortrait() {
+  if (recording) return;
+  stopWebcam();
+  loadPhoto('./assets/portrait.png', 'The first portrait', { demo: true });
+}
+
+$('demo').addEventListener('click', () => {
+  if (recording) return;
+  if (!isDemoSource) {
+    $('confirm-dialog').showModal();
+    return;
+  }
+  applySamplePortrait();
+});
+$('confirm-sample').addEventListener('click', () => {
+  $('confirm-dialog').close();
+  applySamplePortrait();
+});
 for (const name of ['density', 'exposure', 'contrast']) {
   $(name).addEventListener('input', () => {
     settings[name] = Number($(name).value);
@@ -930,7 +972,8 @@ document.querySelectorAll('[data-theme]').forEach(button => button.addEventListe
 }));
 for (const name of ['zoom', 'motion', 'blink', 'interaction']) $(name).addEventListener('change', () => {
   settings[name] = $(name).checked;
-    persist(); dirty = true;
+  if (name === 'blink') syncFocusStatus();
+  persist(); dirty = true;
   if (name === 'blink' && renderer?.mode === 'CANVAS 2D') notify('Eye deformation needs WebGL 2. The fallback preserves the original eyes.');
 });
 if (!stage.requestFullscreen) $('fullscreen').hidden = true;
